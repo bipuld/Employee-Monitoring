@@ -73,7 +73,7 @@ def dashboard(request, context):
     top = max(1, *(d[k] for d in days for k in ("made", "done")))
     for d in days:
         d["made_part"], d["done_part"] = round(d["made"] / top * 100), round(d["done"] / top * 100)
-    desks = [{"value": d.value, "label": d.label, "open": opened.filter(desk=d.value).count(), "people": User.objects.filter(role=d.value, is_active=True).count()} for d in DESKS]
+    desks = [{"value": d.value, "label": d.label, "open": opened.filter(desk=d.value).count(), "people": User.objects.filter(role=d.value, is_active=True, company__isnull=False).count()} for d in DESKS]
     most = max(1, *(d["open"] for d in desks))
     for d in desks:
         d["part"] = round(d["open"] / most * 100)

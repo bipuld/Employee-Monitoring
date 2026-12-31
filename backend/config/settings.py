@@ -337,7 +337,7 @@ UNFOLD = {
         "show_search": True,
         "show_all_applications": False,
         "navigation": [
-            {"items": [_go("Dashboard", "dashboard", "index"), {"title": "Open the portal", "icon": "open_in_new", "link": "/"}]},
+            {"items": [_go("Dashboard", "dashboard", "index"), {"title": "Open the portal", "icon": "open_in_new", "link": "/", "permission": lambda request: bool(request.user.company_id)}]},
             {"title": "Companies", "separator": True, "items": [
                 _go("All companies", "apartment", "core_company_changelist"), _go("Add a company", "domain_add", "core_company_add"),
             ]},

@@ -30,6 +30,10 @@ class PanelTests(TestCase):
 
     def test_the_administrator_belongs_to_no_company_and_manages_all(self):
         self.assertIsNone(self.me.company)
+        page = self.client.get("/admin/")
+        self.assertEqual(next(d["people"] for d in page.context["desks"] if d["value"] == "staff"), 0)
+        self.assertNotContains(page, "Open the portal")
+        self.assertNotContains(page, "become its owner")
         other = Company.objects.create(name="Second", country="IN")
         ravi = User.objects.create_user("9810000005", "a-long-secret-1", name="Ravi", role=R.CALL, company=other)
         task = self.send(company=other.pk)
