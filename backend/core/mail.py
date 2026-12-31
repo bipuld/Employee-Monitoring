@@ -5,6 +5,7 @@ company blocks mail ports, as Render does on its free plan. Without either, the 
 """
 import json
 import logging
+import re
 import smtplib
 import urllib.error
 import urllib.request
@@ -120,10 +121,22 @@ def _brevo(to, subject, text, html):
     urllib.request.urlopen(wish, timeout=12).close()
 
 
-def attempt(to, kind, language="en", link="", who=None, **words):
+def _reason(e):
+    """Why the mail server refused, without email addresses."""
+    said = ""
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            said = str(json.loads(e.read()).get("message", ""))
+        except (OSError, ValueError, AttributeError):
+            pass
+    text = " ".join(filter(None, [type(e).__name__, str(getattr(e, "code", "") or getattr(e, "smtp_code", "")), said]))
+    return re.sub(r"\S+@\S+", "(address)", text)[:300]
+
+
+def attempt(to, kind, language="en", link="", who=None, problems=None, **words):
     """"sent" when the mail server took it, "later" when it is worth another try, or "never".
 
-    Never raises, and never writes the address to the log.
+    Never raises, and never writes the address to the log. Reasons for a failure are added to `problems`.
     """
     text = TEXT.get(language, TEXT["en"])
     words = {k: " ".join(str(v).split())[:120] for k, v in words.items()}  # nobody can add lines to a header
@@ -141,7 +154,10 @@ def attempt(to, kind, language="en", link="", who=None, **words):
             mail.send()
         return "sent"
     except (OSError, smtplib.SMTPException, ValueError) as e:
-        log.error("Email could not be sent: %s %s", type(e).__name__, getattr(e, "code", "") or getattr(e, "smtp_code", ""))
+        reason = _reason(e)
+        log.error("Email could not be sent: %s", reason)
+        if problems is not None:
+            problems.append(reason)
         # Permanent errors, such as a bad key or unknown address, are not retried.
         code = getattr(e, "code", 0) if isinstance(e, urllib.error.HTTPError) else getattr(e, "smtp_code", 0)
         refused = isinstance(e, (ValueError, smtplib.SMTPRecipientsRefused)) or (isinstance(e, urllib.error.HTTPError) and 400 <= code < 500 and code != 429) or 500 <= code < 600 and isinstance(e, smtplib.SMTPResponseException)

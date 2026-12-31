@@ -38,7 +38,7 @@ export default function Forgot() {
   if (step === 'code')
     return (
       <Body>
-        <Txt tone="soft">Step 2 of 3. If this account has a confirmed email, the code is on its way. It works for 10 minutes. Look in the spam folder too. A code from your authenticator app also works.</Txt>
+        <Txt tone="soft">Step 2 of 3. If this account has a confirmed email, the code is on its way. It works for 10 minutes. Look in the spam folder too.</Txt>
         <Field key="code" label="Code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" error={fieldOf(check.error, 'code')} />
         {check.isError && !fieldOf(check.error, 'code') && <Wrong>{problem(check.error)}</Wrong>}
         <Button kind="main" title="Check code" disabled={!code.trim()} busy={check.isPending} onPress={() => check.mutate()} />

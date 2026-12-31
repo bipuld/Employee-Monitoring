@@ -16,6 +16,7 @@ from unfold.decorators import action, display
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 from unfold.widgets import UnfoldAdminEmailInputWidget, UnfoldAdminSelectWidget, UnfoldAdminTextInputWidget
 
+from . import mail
 from .invites import InvitationSerializer, post_invitation, waiting
 from .models import Call, Company, Invitation, User
 from .panel import ReadOnly, as_csv
@@ -115,7 +116,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
     search_fields = ["name", "username", "phone", "email"]
     ordering = ["name"]
     readonly_fields = ["last_login", "date_joined", "last_seen"]
-    actions = ["open_accounts", "close_accounts", "sign_out", "export"]
+    actions = ["open_accounts", "close_accounts", "sign_out", "test_email", "export"]
     fieldsets = [
         (None, {"fields": [("name", "phone"), ("username", "email"), "email_verified", "password"], "description": "Owners and administrators sign in with the username, everyone else with the email."}),
         ("Work", {"fields": [("role", "company"), ("about", "language")]}),
@@ -188,6 +189,22 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         for token in OutstandingToken.objects.filter(user__in=rows.values("pk"), blacklistedtoken=None, expires_at__gt=timezone.now()):
             BlacklistedToken.objects.get_or_create(token=token)
         messages.success(request, "Done. An app that is open now closes within 30 minutes. To stop someone at once, close the account.")
+
+    @admin.action(description="Send a test email", permissions=["change"])
+    def test_email(self, request, rows):
+        if not mail.ready():
+            messages.error(request, "Email is not set up. The server needs BREVO_API_KEY and EMAIL_FROM.")
+            return
+        for user in rows[:3]:
+            problems = []
+            if not user.email:
+                messages.warning(request, f"{user.name} has no email address.")
+            elif mail.attempt(user.email, "test", user.language, problems=problems) == "sent":
+                messages.success(request, f"Handed over to the mail service for {user.email}. If nothing arrives, look in the spam folder and in the log of the mail service.")
+                if not user.email_verified:
+                    messages.warning(request, f"The address of {user.name} is not confirmed, so password codes are not sent to it. Tick \"Email verified\" if it is right.")
+            else:
+                messages.error(request, f"Not sent to {user.email}: {problems[0]}")
 
     @admin.action(description="Save as a table (CSV)", permissions=["view"])
     def export(self, request, rows):

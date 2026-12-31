@@ -27,9 +27,9 @@ export default function Login() {
         </View>
         <View style={{ flex: 1, backgroundColor: c.page, borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 24, paddingBottom: edge.bottom + 24 }}>
           <View style={{ gap: 16, width: '100%', maxWidth: 460, alignSelf: 'center' }}>
-            <Field label="Username or email" hint="Owners use their username. Staff use their email address." value={phone} onChangeText={setPhone} autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" />
+            <Field label="Username or email" value={phone} onChangeText={setPhone} autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" />
             <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" onSubmitEditing={() => go.mutate()} returnKeyType="go" />
-            {go.isError && <Wrong>{wrong ? 'The username, the email or the password is wrong. Owners sign in with a username, staff with their email.' : problem(go.error)}</Wrong>}
+            {go.isError && <Wrong>{wrong ? 'Wrong username, email or password.' : problem(go.error)}</Wrong>}
             <Button kind="main" title="Sign in" busy={go.isPending} disabled={!phone || !password} onPress={() => go.mutate()} />
             <Button small kind="quiet" title="Forgot password" onPress={() => router.push('/forgot')} />
           </View>

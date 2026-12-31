@@ -72,7 +72,8 @@ class UserManager(BaseUserManager):
         companies = list(Company.objects.all()[:2])
         if len(companies) == 1 and not extra.get("company"):
             extra = {"company": companies[0], "role": Role.OWNER, **extra}
-        extra = {"name": username, **extra}
+        # Only someone with access to the server can run this, so the address needs no code.
+        extra = {"name": username, "email_verified": bool(email), **extra}
         return self.create_user(password=password, username=username, email=email, is_staff=True, is_superuser=True, **extra)
 
 

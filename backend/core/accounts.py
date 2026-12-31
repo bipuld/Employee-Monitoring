@@ -32,11 +32,16 @@ CODE_MINUTES, CODE_TRIES, CODES_PER_HOUR = 10, 5, 5
 
 def find(typed):
     """Find a user by login name: username for owners and admins, email for everyone else."""
+    user = find_any(typed)
+    return user if user and user.signs_in_with == str(typed).strip().lower() else None
+
+
+def find_any(typed):
+    """Find a user by username or email. For password resets, where owners may type either."""
     typed = str(typed or "").strip().lower()[:254]
     if not typed:
         return None
-    user = User.objects.filter(**{"email" if "@" in typed else "username": typed}).select_related("company").first()
-    return user if user and user.signs_in_with == typed else None
+    return User.objects.filter(**{"email" if "@" in typed else "username": typed}).select_related("company").first()
 
 
 def _key(user, typed=""):
@@ -134,8 +139,14 @@ def too_many(typed):
 
 def forgot(user):
     """Send a reset code. Never reveals whether the account exists."""
+    # The page never says why no code comes, so the reason goes to the server log.
     if user is None or not user.is_active:
+        log.warning("Reset code not sent: no active account with this name.")
         return
+    if user.email and not user.email_verified:
+        log.warning("Reset code not sent by email: the address of user %s is not confirmed.", user.pk)
+    elif not mail.ready():
+        log.warning("Reset code not sent by email: email is not set up on this server.")
     if user.email_verified and mail.ready():
         hour_ago = timezone.now() - timedelta(hours=1)
         if user.reset_codes.filter(created_at__gte=hour_ago).count() < 2 * CODES_PER_HOUR:  # too_many() is what people meet

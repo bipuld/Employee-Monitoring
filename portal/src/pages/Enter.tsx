@@ -44,9 +44,9 @@ export function Login() {
   return (
     <Door title="Sign in">
       <form className="form" onSubmit={(e) => go.mutate(values(e))}>
-        <TextField label="Username or email" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus hint="Owners use their username. Staff use their email address." />
+        <TextField label="Username or email" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
         <TextField label="Password" name="password" type="password" autoComplete="current-password" required />
-        {go.isError && <p className="field-error" role="alert">{wrong ? 'The username, the email or the password is wrong. Owners sign in with a username, staff with their email.' : problem(go.error)}</p>}
+        {go.isError && <p className="field-error" role="alert">{wrong ? 'Wrong username, email or password.' : problem(go.error)}</p>}
         <Button kind="main" type="submit" busy={go.isPending}>Sign in</Button>
         <p className="door-links"><Link to="/forgot">Forgot password</Link><Link to="/register">Start a new company</Link></p>
         <p className="field-hint">Working for a company that uses Staff Management System already? Ask the owner for an invitation.</p>
@@ -125,7 +125,7 @@ export function Forgot() {
     return (
       <Door title="Enter the code" lead="Step 2 of 3. If this account has a confirmed email, the code is on its way. It works for 10 minutes. Look in the spam folder too.">
         <form key="code" className="form" onSubmit={(e) => check.mutate(values(e))}>
-          <TextField label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" required autoFocus maxLength={10} hint="A code from your authenticator app works too." error={fieldOf(check.error, 'code')} />
+          <TextField label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" required autoFocus maxLength={10} error={fieldOf(check.error, 'code')} />
           {check.isError && !fieldOf(check.error, 'code') && <p className="field-error" role="alert">{problem(check.error)}</p>}
           <Button kind="main" type="submit" busy={check.isPending}>Check code</Button>
           <p className="door-links"><button type="button" className="link" onClick={again}>Send another code</button></p>
