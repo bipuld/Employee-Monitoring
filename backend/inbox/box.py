@@ -1,0 +1,400 @@
+"""Reads and sends email through the company's own mail server (IMAP and SMTP). Nothing is copied here."""
+import base64
+import imaplib
+import ipaddress
+import re
+import smtplib
+import socket
+import ssl
+import threading
+import time
+from contextlib import contextmanager
+from email import message_from_bytes, policy
+from email.message import EmailMessage
+from email.utils import formataddr, formatdate, getaddresses, make_msgid, parseaddr, parsedate_to_datetime
+from html import unescape
+
+import nh3
+from cryptography.fernet import Fernet, InvalidToken
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from django.conf import settings
+
+HOSTS = {"google": ("imap.gmail.com", "smtp.gmail.com"), "zoho": ("imap.zoho.com", "smtp.zoho.com")}
+PAGE, TIMEOUT, BIGGEST = 30, 20, 30 * 1024 * 1024
+KEEP = 240  # seconds that a connection waits for the next request
+
+
+class MailProblem(Exception):
+    def __init__(self, code, detail):
+        super().__init__(detail)
+        self.code, self.detail = code, detail
+
+
+# --- The password ---
+
+
+def _lock():
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"mailbox").derive((settings.MAILBOX_KEY or settings.SECRET_KEY).encode())
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def seal(password):
+    return _lock().encrypt(password.encode()).decode()
+
+
+def unseal(secret):
+    try:
+        return _lock().decrypt(secret.encode()).decode()
+    except InvalidToken as e:
+        raise MailProblem("reconnect", "Connect your mailbox again.") from e
+
+
+# --- The connection ---
+
+
+def hosts(company):
+    """Only known servers, or `mail.` before the company's own domain. Nobody can point this server at an address inside its network."""
+    if company.mail_provider in HOSTS:
+        return HOSTS[company.mail_provider]
+    host = f"mail.{company.email_domain}"
+    try:
+        found = {r[4][0] for r in socket.getaddrinfo(host, 993, type=socket.SOCK_STREAM)}
+    except OSError as e:
+        raise MailProblem("unreachable", f"{host} was not found.") from e
+    if not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
+        raise MailProblem("unreachable", f"{host} is not a public mail server.")
+    return host, host
+
+
+def dial(company, address, password):
+    imap, _ = hosts(company)
+    try:
+        conn = imaplib.IMAP4_SSL(imap, 993, ssl_context=ssl.create_default_context(), timeout=TIMEOUT)
+    except (OSError, imaplib.IMAP4.error) as e:
+        raise MailProblem("unreachable", "The mail server cannot be reached. Try again in a minute.") from e
+    try:
+        conn.login(address, password)
+    except imaplib.IMAP4.error as e:
+        hang_up(conn)
+        help_ = " Use an app password from your Google account, not your usual password." if company.mail_provider == "google" else ""
+        raise MailProblem("refused", f"The mail server did not accept this address and password.{help_}") from e
+    except (OSError, UnicodeError) as e:
+        raise MailProblem("unreachable", "The mail server cannot be reached. Try again in a minute.") from e
+    return conn
+
+
+def hang_up(conn):
+    try:
+        conn.logout()
+    except Exception:
+        pass
+
+
+_open, _guard = {}, threading.Lock()
+
+
+class _Line:
+    def __init__(self):
+        self.lock, self.conn, self.used = threading.RLock(), None, 0
+
+
+def forget(user_id):
+    with _guard:
+        line = _open.pop(user_id, None)
+    if line and line.conn:
+        hang_up(line.conn)
+
+
+@contextmanager
+def line_of(account):
+    """One connection for each person, used again for a few minutes: signing in takes a second or two each time."""
+    with _guard:
+        line = _open.setdefault(account.user_id, _Line())
+        idle = [k for k, v in _open.items() if v is not line and v.conn and time.monotonic() - v.used > KEEP]
+    for other in idle:
+        forget(other)
+    with line.lock:
+        if line.conn:
+            try:
+                if time.monotonic() - line.used > KEEP:
+                    raise OSError
+                line.conn.noop()
+            except (OSError, imaplib.IMAP4.error):
+                line.conn = None
+        try:
+            if line.conn is None:
+                line.conn = dial(account.user.company, account.address, unseal(account.secret))
+            yield line.conn
+            line.used = time.monotonic()
+        except (OSError, imaplib.IMAP4.error) as e:
+            line.conn = None
+            raise MailProblem("unreachable", "The mail server does not answer. Try again in a minute.") from e
+
+
+def ok(answer):
+    status, data = answer
+    if status != "OK":
+        raise MailProblem("gone", "The mail server refused this. The email may have been moved.")
+    return data
+
+
+def quoted(name):
+    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+FOLDER = re.compile(rb'\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
+USUAL = {"sent": ("sent", "sent items", "sent messages", "inbox.sent"), "trash": ("trash", "deleted items", "bin", "inbox.trash")}
+
+
+def folder(conn, kind):
+    if kind == "inbox":
+        return "INBOX"
+    names = []
+    for row in ok(conn.list()):
+        if isinstance(row, bytes) and (m := FOLDER.match(row)):
+            name = m["name"].decode("ascii", "replace").strip()
+            name = name[1:-1].replace('\\"', '"') if name.startswith('"') else name
+            if f"\\{kind}".encode() in m["flags"].lower():
+                return name
+            names.append(name)
+    found = next((n for n in names if n.lower() in USUAL[kind]), None)
+    if not found:
+        raise MailProblem("gone", "This folder was not found in your mailbox.")
+    return found
+
+
+def enter(conn, kind, readonly=True):
+    ok(conn.select(quoted(folder(conn, kind)), readonly=readonly))
+
+
+# --- Reading ---
+
+
+def text_of(value):
+    return " ".join(str(value or "").split())
+
+
+def who(value):
+    return [{"name": text_of(n), "address": a} for n, a in getaddresses([str(value or "")]) if a]
+
+
+def when(message):
+    try:
+        return parsedate_to_datetime(str(message["Date"])).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def rows_of(data):
+    """imaplib gives one flat list. Every email begins with its number."""
+    rows = []
+    for part in data:
+        meta, literal = part if isinstance(part, tuple) else (part, b"")
+        if not isinstance(meta, bytes):
+            continue
+        if re.match(rb"\d+ \(", meta):
+            rows.append([b"", b""])
+        if rows:
+            rows[-1][0] += meta
+            if re.search(rb"BODY\[[^\]]*\](?:<\d+>)? \{\d+\}$", meta):
+                rows[-1][1] = literal
+    return rows
+
+
+def head(meta, header):
+    message = message_from_bytes(header, policy=policy.default)
+    uid = re.search(rb"UID (\d+)", meta)
+    flags = (re.search(rb"FLAGS \(([^)]*)\)", meta) or [b"", b""])[1].lower()
+    return {
+        "uid": int(uid[1]) if uid else 0, "from": (who(message["From"]) or [{"name": "", "address": ""}])[0], "to": who(message["To"]),
+        "subject": text_of(message["Subject"]), "date": when(message), "seen": b"\\seen" in flags, "star": b"\\flagged" in flags,
+        "files": b'"attachment"' in meta.lower(),
+    }
+
+
+HEADERS = "(UID FLAGS BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)])"
+
+
+def find(conn, words=""):
+    if words:
+        conn.literal = words.encode()
+        data = ok(conn.uid("SEARCH", "CHARSET", "UTF-8", "TEXT"))
+    else:
+        data = ok(conn.uid("SEARCH", None, "ALL"))
+    return sorted(int(n) for n in b" ".join(d for d in data if d).split())
+
+
+def heads(conn, uids):
+    if not uids:
+        return []
+    data = ok(conn.uid("FETCH", ",".join(map(str, uids)), HEADERS))
+    return sorted((head(*r) for r in rows_of(data)), key=lambda m: -m["uid"])
+
+
+def listing(account, kind, words="", before=0):
+    with line_of(account) as conn:
+        enter(conn, kind)
+        uids = find(conn, words)
+        uids = [u for u in uids if not before or u < before]
+        page = uids[-PAGE:]
+        return {"messages": heads(conn, page), "more": page[0] if len(uids) > PAGE else None}
+
+
+def fetch(conn, uid):
+    size = re.search(rb"RFC822\.SIZE (\d+)", b"".join(d for d in ok(conn.uid("FETCH", str(uid), "(RFC822.SIZE)")) if isinstance(d, bytes)))
+    if not size:
+        raise MailProblem("gone", "This email is no longer there.")
+    if int(size[1]) > BIGGEST:
+        raise MailProblem("big", "This email is too large to open here.")
+    row = next(iter(rows_of(ok(conn.uid("FETCH", str(uid), "(UID FLAGS BODY.PEEK[])")))), None)
+    if not row or not row[1]:
+        raise MailProblem("gone", "This email is no longer there.")
+    return row
+
+
+def files_of(message):
+    return [p for p in message.walk() if not p.is_multipart() and (p.get_content_disposition() == "attachment" or (p.get_filename() and p.get_content_maintype() != "text"))]
+
+
+TAGS = nh3.ALLOWED_TAGS | {"font", "center"}
+LOOK = {"style", "align", "valign", "width", "height", "bgcolor", "color", "border", "cellpadding", "cellspacing"}
+ATTRIBUTES = {**nh3.ALLOWED_ATTRIBUTES, "*": LOOK | nh3.ALLOWED_ATTRIBUTES.get("*", set())}
+TOP = (
+    "<!doctype html><meta charset=utf-8><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:{pictures}\">"
+    "<meta name=viewport content='width=device-width,initial-scale=1'><base target=_blank>"
+    "<style>body{{margin:16px;font:15px/1.5 system-ui,sans-serif;color:#14171a;background:#fff;overflow-wrap:anywhere}}img{{max-width:100%;height:auto}}table{{max-width:100%}}a{{color:#2857cf}}</style>"
+)
+
+
+def content(part):
+    try:
+        return part.get_content()
+    except (LookupError, ValueError, KeyError):
+        return (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+
+
+def plain(html):
+    text = re.sub(r"(?is)<(script|style|head).*?</\1>", " ", html)
+    text = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h\d)>", "\n", text)
+    return re.sub(r"\n\s*\n+", "\n\n", unescape(re.sub(r"<[^>]+>", " ", text))).strip()
+
+
+def body_of(message, pictures):
+    """Safe HTML. Scripts and forms are taken out, and pictures from the internet, which tell the sender that
+    the email was read, are only loaded when the reader asks for them."""
+    rich, simple = message.get_body(("html",)), message.get_body(("plain",))
+    text = content(simple) if simple else plain(content(rich)) if rich else ""
+    if not rich:
+        return text, "", False
+    html = content(rich)
+    inside = {(p.get("Content-ID") or "").strip(" <>"): p for p in message.walk() if p.get_content_maintype() == "image" and p.get("Content-ID")}
+
+    def put(match):
+        part = inside.get(unescape(match[1]))
+        data = part.get_payload(decode=True) if part else None
+        return f"data:{part.get_content_type()};base64,{base64.b64encode(data).decode()}" if data and len(data) < 3_000_000 and part.get_content_subtype() in ("png", "jpeg", "gif", "webp") else ""
+
+    clean = nh3.clean(re.sub(r"cid:([^\"'\s>)]+)", put, html), tags=TAGS, attributes=ATTRIBUTES, url_schemes={"http", "https", "mailto", "tel", "data"}, link_rel="noopener noreferrer")
+    remote = bool(re.search(r"(?i)<img[^>]+src=[\"']?https?:|url\(\s*[\"']?https?:", clean))
+    return text, TOP.format(pictures=" https:" if pictures else "") + clean, remote
+
+
+def read(account, kind, uid, pictures=False):
+    with line_of(account) as conn:
+        enter(conn, kind, readonly=False)
+        meta, raw = fetch(conn, uid)
+        conn.uid("STORE", str(uid), "+FLAGS.SILENT", "(\\Seen)")
+    message = message_from_bytes(raw, policy=policy.default)
+    text, html, remote = body_of(message, pictures)
+    return {
+        **head(meta, raw), "seen": True, "cc": who(message["Cc"]), "text": text[:200_000], "html": html, "remote": remote,
+        "files": [{"n": i, "name": text_of(p.get_filename()) or "file", "size": len(p.get_payload(decode=True) or b""), "type": p.get_content_type()} for i, p in enumerate(files_of(message))],
+    }
+
+
+def file(account, kind, uid, n):
+    with line_of(account) as conn:
+        enter(conn, kind)
+        found = files_of(message_from_bytes(fetch(conn, uid)[1], policy=policy.default))
+    if n >= len(found):
+        raise MailProblem("gone", "This file is no longer there.")
+    return text_of(found[n].get_filename()) or "file", found[n].get_payload(decode=True) or b""
+
+
+def mark(account, kind, uid, seen=None, star=None):
+    with line_of(account) as conn:
+        enter(conn, kind, readonly=False)
+        for flag, value in (("\\Seen", seen), ("\\Flagged", star)):
+            if value is not None:
+                ok(conn.uid("STORE", str(uid), "+FLAGS.SILENT" if value else "-FLAGS.SILENT", f"({flag})"))
+
+
+def throw_away(account, uid, kind="inbox"):
+    """To the bin of the mailbox, where it can still be found."""
+    with line_of(account) as conn:
+        bin_ = folder(conn, "trash")
+        enter(conn, kind, readonly=False)
+        if b"MOVE" in b" ".join(c.encode() if isinstance(c, str) else c for c in conn.capabilities).upper():
+            ok(conn.uid("MOVE", str(uid), quoted(bin_)))
+        else:
+            ok(conn.uid("COPY", str(uid), quoted(bin_)))
+            ok(conn.uid("STORE", str(uid), "+FLAGS.SILENT", "(\\Deleted)"))
+            if b"UIDPLUS" in b" ".join(c.encode() if isinstance(c, str) else c for c in conn.capabilities).upper():
+                ok(conn.uid("EXPUNGE", str(uid)))  # only this one, never others that were marked elsewhere
+
+
+# --- Sending ---
+
+
+def send(account, to, cc, subject, text, reply=None):
+    person, company = account.user, account.user.company
+    message = EmailMessage(policy=policy.SMTP)
+    message["From"] = formataddr((person.name, account.address))
+    message["To"] = ", ".join(to)
+    if cc:
+        message["Cc"] = ", ".join(cc)
+    message["Subject"], message["Date"] = subject, formatdate(localtime=True)
+    message["Message-ID"] = make_msgid(domain=company.email_domain)
+    message.set_content(text)
+    if reply:
+        with line_of(account) as conn:
+            enter(conn, reply["folder"])
+            old = message_from_bytes(fetch(conn, reply["uid"])[1], policy=policy.default)
+        if old["Message-ID"]:
+            message["In-Reply-To"] = text_of(old["Message-ID"])
+            message["References"] = text_of(f"{old['References'] or ''} {old['Message-ID']}")
+    try:
+        with smtplib.SMTP_SSL(hosts(company)[1], 465, context=ssl.create_default_context(), timeout=TIMEOUT) as server:
+            server.login(account.address, unseal(account.secret))
+            refused = server.send_message(message)
+    except smtplib.SMTPAuthenticationError as e:
+        raise MailProblem("reconnect", "The mail server no longer accepts the password. Connect your mailbox again.") from e
+    except smtplib.SMTPRecipientsRefused as e:
+        raise MailProblem("recipient", "The mail server does not accept this recipient.") from e
+    except (smtplib.SMTPException, OSError) as e:
+        raise MailProblem("unreachable", "The email was not sent. Try again in a minute.") from e
+    if company.mail_provider == "own":  # Google and Zoho keep a copy by themselves
+        try:
+            with line_of(account) as conn:
+                conn.append(quoted(folder(conn, "sent")), "(\\Seen)", None, message.as_bytes())
+        except MailProblem:
+            pass  # it was sent, only the copy is missing
+    return sorted(refused)
+
+
+# --- New email ---
+
+
+def news(account):
+    """What came since the last look. The first look only remembers where the mailbox ends."""
+    with line_of(account) as conn:
+        enter(conn, "inbox")
+        validity = int((conn.response("UIDVALIDITY")[1] or [b"0"])[0] or 0)
+        uids = find(conn)
+        last = uids[-1] if uids else 0
+        first = account.validity != validity
+        fresh = [] if first else [u for u in uids if u > account.last_uid][-20:]
+        found = [m for m in heads(conn, fresh) if not m["seen"] and m["from"]["address"].lower() != account.address.lower()]
+    account.validity, account.last_uid = validity, last if first else max(last, account.last_uid)
+    return found

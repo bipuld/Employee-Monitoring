@@ -1,0 +1,50 @@
+/* The look of the portal, for the control panel. */
+:root { --sm-ink: #14171a; --sm-soft: #57606a; --sm-card: #fff; --sm-line: #e2e5e3; --sm-track: #eceeec; --sm-made: #2857cf; --sm-done: #c77e00; --sm-bad: #bf2c26; --sm-good: #17733f; }
+.dark { --sm-ink: #f0f2f4; --sm-soft: #aab3bc; --sm-card: #1b1f23; --sm-line: #2b3036; --sm-track: #2b3036; --sm-made: #5e8df2; --sm-done: #c98a12; --sm-bad: #ff8078; --sm-good: #55c98f; }
+button.bg-primary-600, a.bg-primary-600, input.bg-primary-600 { background: #f5b301 !important; color: #14171a !important; border-color: #f5b301 !important; border-radius: 20px; }
+button.bg-primary-600:hover, a.bg-primary-600:hover { background: #ffc525 !important; }
+
+.gg { display: grid; gap: 18px; color: var(--sm-ink); max-width: 1240px; font-size: 15px; }
+.sm-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; padding: 26px 28px; border-radius: 28px; color: #14171a; background: linear-gradient(105deg, #d3ebcb, #f6efd6 55%, #f9e2cd); }
+.sm-head h1 { font-size: 34px; line-height: 1.15; font-weight: 550; letter-spacing: -0.035em; }
+.sm-head nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.sm-btn { display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 22px; font-weight: 600; background: #fff; color: #14171a; }
+.sm-main { background: #14171a; color: #fff; }
+.sm-note { background: #fff3cf; color: #14171a; border-radius: 18px; padding: 14px 18px; }
+.sm-note a { text-decoration: underline; font-weight: 600; }
+.sm-card { background: var(--sm-card); border: 1px solid var(--sm-line); border-radius: 26px; padding: 20px 22px; min-width: 0; }
+.sm-card h2 { font-size: 17px; font-weight: 600; margin-bottom: 12px; }
+.gg small { color: var(--sm-soft); font-size: 13px; }
+.sm-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+.sm-numbers .sm-card { display: grid; }
+.sm-numbers span { font-weight: 600; color: var(--sm-soft); }
+.sm-numbers b { font-size: 44px; line-height: 1.2; font-weight: 500; letter-spacing: -0.05em; }
+.sm-bad { color: var(--sm-bad); }
+.sm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 18px; }
+.sm-key { display: flex; align-items: center; gap: 7px; color: var(--sm-soft); font-size: 13.5px; }
+.sm-key i { width: 11px; height: 11px; border-radius: 3px; }
+.sm-key i + i, .sm-key .sm-done { margin-left: 10px; }
+.sm-made { background: var(--sm-made); }
+.sm-done { background: var(--sm-done); }
+.sm-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; text-align: center; }
+.sm-days > div { display: grid; }
+.sm-bars { height: 130px; display: flex; align-items: flex-end; justify-content: center; gap: 2px; border-bottom: 1px solid var(--sm-line); }
+.sm-bars i { width: 14px; border-radius: 4px 4px 0 0; }
+.sm-desk { display: grid; grid-template-columns: 150px 1fr 28px; align-items: center; gap: 12px; padding: 6px 0; }
+.sm-desk span { display: grid; font-weight: 600; }
+.sm-desk i, .sm-group i { display: block; height: 10px; border-radius: 5px; background: var(--sm-track); overflow: hidden; }
+.sm-desk u, .sm-group u { display: block; height: 100%; border-radius: 5px; background: var(--sm-made); }
+.sm-group u { background: #2bb36b; }
+.sm-desk b { text-align: right; }
+.sm-group { display: grid; gap: 6px; padding: 9px 0; }
+.sm-group span { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+.sm-group em { color: var(--sm-bad); font-style: normal; font-size: 13px; }
+.sm-event { display: grid; padding: 7px 0; border-bottom: 1px solid var(--sm-line); }
+.sm-event:last-child { border: 0; }
+.sm-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.sm-checks > div { display: flex; gap: 11px; align-items: flex-start; }
+.sm-checks b { padding: 2px 10px; border-radius: 12px; font-size: 13px; background: var(--sm-track); }
+.sm-on { color: var(--sm-good); }
+.sm-off { color: var(--sm-soft); }
+.sm-checks span { display: grid; font-weight: 600; }
+.sm-checks small { font-weight: 400; }

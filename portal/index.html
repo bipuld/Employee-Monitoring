@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#10141D" />
+    <meta name="description" content="Staff Management System: tasks, alarms, desks, messages and calls for one team." />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Staff Management System</title>
+    <script>
+      // Before the first paint, so a dark screen does not flash white.
+      try {
+        var look = localStorage.getItem('karya-look') || 'dark'
+        var dark = look === 'dark' || (look === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

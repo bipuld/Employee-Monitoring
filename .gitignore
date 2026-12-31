@@ -1,0 +1,33 @@
+# Secrets and data of this installation
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-*
+/backend/media/
+/backend/private/
+/backend/celerybeat-schedule*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+google-services.json
+*firebase-adminsdk*.json
+
+# Installed or built again on every computer
+venv/
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+/backend/staticfiles/
+.expo/
+/mobile/android/
+/mobile/ios/
+*.tsbuildinfo
+*.log
+.DS_Store
+Thumbs.db
+/backend/activate.bat

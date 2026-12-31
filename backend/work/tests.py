@@ -1,0 +1,456 @@
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from django.core.cache import cache
+from django.utils import timezone
+from rest_framework.test import APIClient, APITestCase
+
+from core.models import Company, Notification, User
+
+from . import services
+from .models import Task
+
+R = User.Role
+
+
+class Base(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.company = Company.objects.create(name="Test Travels")
+        self.n = 0
+        self.owner, self.it, self.desk, self.desk2, self.call = (self.person(n, r) for n, r in (
+            ("Owner", R.OWNER), ("Ina IT", R.IT_MANAGER), ("Resa", R.RESERVATION), ("Resi", R.RESERVATION), ("Cal", R.CALL)))
+        other = Company.objects.create(name="Other")
+        self.stranger = self.person("Stranger", R.OWNER, other)
+
+    def person(self, name, role, company=None):
+        self.n += 1
+        return User.objects.create_user(f"98000001{self.n:02d}", "a-long-pass-1", name=name, role=role, company=company or self.company)
+
+    def as_(self, user):
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def make(self, user, **data):
+        r = self.as_(user).post("/api/tasks/", {"title": "A task", **data}, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data
+
+    def ids(self, user, **ask):
+        r = self.as_(user).get("/api/tasks/", ask)
+        self.assertEqual(r.status_code, 200, r.data)
+        return {t["id"] for t in r.data["results"]}
+
+    def soon(self, **delta):
+        return (timezone.now() + timedelta(**delta)).isoformat()
+
+
+class WhoSeesWhat(Base):
+    def test_a_task_without_anyone_is_for_its_maker(self):
+        self.assertEqual(self.make(self.call)["assignee"], self.call.pk)
+
+    def test_only_those_concerned_see_a_task(self):
+        t = self.make(self.call, assignee=self.desk.pk)["id"]
+        for user, sees in ((self.owner, True), (self.it, True), (self.desk, True), (self.call, True), (self.desk2, False), (self.stranger, False)):
+            self.assertEqual(self.as_(user).get(f"/api/tasks/{t}/").status_code, 200 if sees else 404, user.name)
+
+    def test_private_is_hidden_from_the_owner_too(self):
+        t = self.make(self.call, private=True)["id"]
+        self.assertEqual(self.as_(self.owner).get(f"/api/tasks/{t}/").status_code, 404)
+        self.assertEqual(self.as_(self.owner).get("/api/dashboard/").data["totals"]["open"], 0)
+        self.assertNotIn(t, self.ids(self.owner, scope="all"))
+
+    def test_private_cannot_be_given_to_someone(self):
+        for extra in ({"assignee": self.desk.pk}, {"desk": "it_manager"}):
+            r = self.as_(self.call).post("/api/tasks/", {"title": "x", "private": True, **extra}, format="json")
+            self.assertEqual(r.status_code, 400)
+
+    def test_no_one_of_another_company_can_be_chosen(self):
+        self.assertEqual(self.as_(self.owner).post("/api/tasks/", {"title": "x", "assignee": self.stranger.pk}, format="json").status_code, 400)
+
+    def test_colleague_can_work_on_it_but_not_rewrite_or_delete(self):
+        t = self.make(self.owner, assignee=self.desk.pk)["id"]
+        c = self.as_(self.desk)
+        self.assertEqual(c.patch(f"/api/tasks/{t}/", {"title": "Mine"}, format="json").status_code, 403)
+        self.assertEqual(c.delete(f"/api/tasks/{t}/").status_code, 403)
+        self.assertEqual(c.post(f"/api/tasks/{t}/status/", {"status": "doing"}, format="json").data["status"], "doing")
+        self.assertEqual(self.as_(self.owner).delete(f"/api/tasks/{t}/").status_code, 204)
+
+
+class Desks(Base):
+    def test_anyone_can_send_work_to_the_it_desk(self):
+        t = self.make(self.call, desk="it_manager", title="Printer is broken")
+        self.assertIsNone(t["assignee"])
+        self.assertIn(t["id"], self.ids(self.it))
+        self.assertIn(t["id"], self.ids(self.call, scope="sent"))
+        self.assertNotIn(t["id"], self.ids(self.call))
+        self.assertTrue(Notification.objects.filter(user=self.it, kind="task_desk").exists())
+
+    def test_the_first_to_take_it_has_it(self):
+        t = self.make(self.owner, desk="reservation")["id"]
+        self.assertEqual(self.as_(self.call).post(f"/api/tasks/{t}/take/").status_code, 404)
+        self.assertEqual(self.as_(self.desk).post(f"/api/tasks/{t}/take/").data["assignee"], self.desk.pk)
+        self.assertEqual(self.as_(self.desk2).post(f"/api/tasks/{t}/take/").status_code, 409)
+        self.assertNotIn(t, self.ids(self.desk2))
+        self.assertIn(t, self.ids(self.desk2, scope="desk"))
+
+    def test_the_owner_is_no_desk(self):
+        self.assertEqual(self.as_(self.call).post("/api/tasks/", {"title": "x", "desk": "owner"}, format="json").status_code, 400)
+
+
+class TodayAndWeek(Base):
+    def test_views(self):
+        now = timezone.now()
+        late, today, far, never = (self.make(self.call, due_at=d and d.isoformat())["id"] for d in (now - timedelta(days=2), now, now + timedelta(days=30), None))
+        self.assertEqual(self.ids(self.call, view="today"), {late, today})
+        self.assertEqual(self.ids(self.call, view="late") >= {late}, True)
+        self.assertEqual(self.ids(self.call, view="anytime"), {never})
+        self.assertEqual(self.ids(self.call, view="open"), {late, today, far, never})
+        start = services.week_of(timezone.localdate(), self.company)
+        self.assertIn(today, self.ids(self.call, view="week"))
+        self.assertNotIn(today, self.ids(self.call, view="week", start=(start + timedelta(days=7)).isoformat()))
+        self.assertEqual(self.as_(self.call).get("/api/tasks/", {"view": "week", "start": "nonsense"}).status_code, 400)
+
+    def test_the_soonest_comes_first_and_those_without_a_time_last(self):
+        c, b, a = (self.make(self.call, due_at=d, steps=["x"])["id"] for d in (None, self.soon(days=2), self.soon(days=1)))
+        rows = self.as_(self.call).get("/api/tasks/").data["results"]
+        self.assertEqual([t["id"] for t in rows], [a, b, c])
+
+    def test_the_week_begins_on_sunday_in_nepal(self):
+        self.assertEqual(services.week_of(datetime(2026, 12, 31).date(), self.company).isoformat(), "2026-12-27")
+
+    def test_summary_and_dashboard(self):
+        t = self.make(self.owner, assignee=self.call.pk, due_at=self.soon(minutes=-5))["id"]
+        self.make(self.owner, desk="reservation", priority=3)
+        self.assertEqual(self.as_(self.call).get("/api/summary/").data["late"], 1)
+        board = self.as_(self.owner).get("/api/dashboard/").data
+        self.assertEqual((board["totals"]["open"], board["totals"]["late"], board["totals"]["waiting"]), (2, 1, 1))
+        self.assertEqual(next(p for p in board["people"] if p["id"] == self.call.pk)["late"], 1)
+        self.assertEqual(next(d for d in board["desks"] if d["value"] == "reservation")["open"], 1)
+        self.assertEqual(len(board["attention"]), 2)
+        self.as_(self.call).post(f"/api/tasks/{t}/status/", {"status": "done"}, format="json")
+        self.assertEqual(self.as_(self.owner).get("/api/dashboard/").data["days"][-1]["done"], 1)
+        self.assertEqual(self.as_(self.call).get("/api/dashboard/").status_code, 403)
+
+
+class Repeats(Base):
+    def due(self, start, repeat, country="NP"):
+        self.company.country = country
+        tz = ZoneInfo("Asia/Kathmandu") if country == "NP" else ZoneInfo("America/New_York")
+        at = datetime(*start, 9, 30, tzinfo=tz)
+        return services.next_due(at, repeat, self.company, now=at + timedelta(minutes=1)).astimezone(tz).strftime("%Y-%m-%d %H:%M")
+
+    def test_dates(self):
+        self.assertEqual(self.due((2026, 12, 31), "daily"), "2027-01-01 09:30")
+        self.assertEqual(self.due((2026, 12, 31), "weekly"), "2027-01-07 09:30")
+        self.assertEqual(self.due((2027, 1, 1), "weekdays"), "2027-01-03 09:30")  # Friday, free Saturday, Sunday
+        self.assertEqual(self.due((2027, 1, 31), "monthly"), "2027-02-28 09:30")
+        self.assertEqual(self.due((2027, 3, 13), "daily", "US"), "2027-03-14 09:30")  # clocks change that night
+
+    def test_the_31st_comes_back_after_a_short_month(self):
+        at = datetime(2027, 1, 31, 9, tzinfo=ZoneInfo("Asia/Kathmandu"))
+        self.assertEqual(services.next_due(at, "monthly", self.company, now=at + timedelta(days=40)).astimezone(at.tzinfo).day, 31)
+
+    def test_done_makes_the_next_one_once(self):
+        t = self.make(self.call, title="Cash report", repeat="daily", due_at=self.soon(minutes=30), alarm_before=10, steps=["Count", "Send"])
+        c = self.as_(self.call)
+        for status in ("done", "todo", "done"):
+            c.post(f"/api/tasks/{t['id']}/status/", {"status": status}, format="json")
+        new = Task.objects.get(follows=t["id"])
+        self.assertEqual(Task.objects.count(), 2)
+        self.assertEqual((new.status, new.alarm, new.steps.filter(done=False).count()), ("todo", "set", 2))
+        self.assertEqual(new.due_at, Task.objects.get(pk=t["id"]).due_at + timedelta(days=1))
+
+    def test_repeat_and_alarm_need_a_time(self):
+        for extra in ({"repeat": "daily"}, {"alarm_before": 0}):
+            self.assertEqual(self.as_(self.call).post("/api/tasks/", {"title": "x", **extra}, format="json").status_code, 400)
+
+
+class Alarms(Base):
+    def rings(self, user):
+        return Notification.objects.filter(user=user, kind="task_alarm").count()
+
+    def test_rings_once_for_the_assignee_only(self):
+        t = self.make(self.owner, assignee=self.call.pk, due_at=self.soon(minutes=30), alarm_before=30)["id"]
+        now = timezone.now() + timedelta(minutes=1)
+        self.assertEqual((services.ring(now), services.ring(now)), (1, 0))
+        self.assertEqual((self.rings(self.call), self.rings(self.owner)), (1, 0))
+        self.assertEqual(self.as_(self.call).get("/api/alarms/").data[0]["alarm"], "ringing")
+        self.assertEqual(self.as_(self.owner).post(f"/api/tasks/{t}/stop/").status_code, 403)
+        self.assertEqual(self.as_(self.call).post(f"/api/tasks/{t}/stop/").data["alarm"], "off")
+
+    def test_a_desk_rings_for_everyone_there(self):
+        self.make(self.owner, desk="reservation", due_at=self.soon(seconds=30), alarm_before=0)
+        services.ring(timezone.now() + timedelta(minutes=1))
+        self.assertEqual((self.rings(self.desk), self.rings(self.desk2), self.rings(self.call)), (1, 1, 0))
+
+    def test_snooze_rings_again(self):
+        t = self.make(self.call, due_at=self.soon(seconds=20), alarm_before=0)["id"]
+        now = timezone.now() + timedelta(minutes=1)
+        services.ring(now)
+        self.assertEqual(self.as_(self.call).post(f"/api/tasks/{t}/snooze/", {"minutes": 5}, format="json").data["alarm"], "set")
+        self.assertEqual(services.ring(now), 0)
+        self.assertEqual(services.ring(now + timedelta(minutes=6)), 1)
+
+    def test_nobody_is_woken_for_what_is_done_or_long_past(self):
+        a = self.make(self.call, due_at=self.soon(minutes=5), alarm_before=0)["id"]
+        self.as_(self.call).post(f"/api/tasks/{a}/status/", {"status": "done"}, format="json")
+        self.make(self.call, due_at=self.soon(minutes=5), alarm_before=0)
+        self.assertEqual(services.ring(timezone.now() + timedelta(hours=3)), 0)
+
+    def test_gives_up_after_ten_minutes(self):
+        t = self.make(self.call, due_at=self.soon(seconds=20), alarm_before=0)["id"]
+        services.ring(timezone.now() + timedelta(minutes=1))
+        services.ring(timezone.now() + timedelta(minutes=12))
+        self.assertEqual(Task.objects.get(pk=t).alarm, "off")
+
+    def test_a_new_time_sets_the_alarm_again(self):
+        t = self.make(self.call, due_at=self.soon(seconds=20), alarm_before=0)["id"]
+        services.ring(timezone.now() + timedelta(minutes=1))
+        r = self.as_(self.call).patch(f"/api/tasks/{t}/", {"due_at": self.soon(hours=2)}, format="json")
+        self.assertEqual(r.data["alarm"], "set")
+
+    def test_late_is_said_once(self):
+        self.make(self.owner, assignee=self.call.pk, due_at=self.soon(minutes=1))
+        for _ in range(2):
+            services.ring(timezone.now() + timedelta(minutes=30))
+        self.assertEqual(Notification.objects.filter(kind="task_late").count(), 2)  # the assignee and the maker
+
+
+class Together(Base):
+    def test_comments_steps_and_history(self):
+        t = self.make(self.owner, assignee=self.call.pk, steps=["One"])
+        c = self.as_(self.call)
+        r = c.post(f"/api/tasks/{t['id']}/comments/", {"text": "On it"}, format="json")
+        self.assertEqual(r.data["comments"][0]["author_name"], "Cal")
+        self.assertTrue(Notification.objects.filter(user=self.owner, kind="task_comment").exists())
+        step = r.data["steps"][0]["id"]
+        self.assertEqual(c.patch(f"/api/tasks/{t['id']}/steps/{step}/", {"done": True}, format="json").data["steps_done"], 1)
+        c.post(f"/api/tasks/{t['id']}/steps/", {"text": "Two"}, format="json")
+        r = c.post(f"/api/tasks/{t['id']}/status/", {"status": "done"}, format="json")
+        self.assertEqual((r.data["steps_all"], r.data["steps_done"]), (2, 1))
+        self.assertEqual([e["what"] for e in r.data["events"]], ["created", "done"])
+        self.assertTrue(Notification.objects.filter(user=self.owner, kind="task_done").exists())
+
+
+class Groups(Base):
+    """One task for several people: each is told, each is tracked, and it is done only when all are."""
+
+    def group(self, *people, **data):
+        return self.make(self.owner, title="Read the rules", **({"people": [p.pk for p in people]} if people else {"everyone": True}), **data)
+
+    def part(self, group, person):
+        return Task.objects.get(part_of=group["id"], assignee=person)
+
+    def status(self, user, pk, status):
+        return self.as_(user).post(f"/api/tasks/{pk}/status/", {"status": status}, format="json")
+
+    def told(self, user, kind):
+        return Notification.objects.filter(user=user, kind=kind).count()
+
+    def detail(self, group, user=None):
+        return self.as_(user or self.owner).get(f"/api/tasks/{group['id']}/").data
+
+    def test_everyone_is_told_and_has_a_part(self):
+        g = self.group(steps=["One"])
+        self.assertEqual((g["group"], g["parts_all"], g["parts_done"]), (True, 4, 0))
+        for p in (self.it, self.desk, self.desk2, self.call):
+            self.assertEqual(self.told(p, "task_new"), 1)
+            self.assertEqual(self.ids(p), {self.part(g, p).pk})
+        self.assertEqual((self.told(self.owner, "task_new"), self.told(self.stranger, "task_new")), (0, 0))
+        self.assertEqual(self.ids(self.owner), set())
+        self.assertEqual(self.ids(self.owner, scope="sent"), {g["id"]})
+        self.assertEqual(self.ids(self.owner, scope="all"), {g["id"]})
+        self.assertEqual(self.ids(self.owner, scope="all", assignee=self.call.pk), {self.part(g, self.call).pk})
+
+    def test_each_person_is_tracked(self):
+        g = self.group(self.desk, self.call, steps=["One"])
+        mine = self.part(g, self.call).pk
+        opened = self.as_(self.call).get(f"/api/tasks/{mine}/").data
+        self.as_(self.call).patch(f"/api/tasks/{mine}/steps/{opened['steps'][0]['id']}/", {"done": True}, format="json")
+        self.status(self.call, mine, "doing")
+        rows = {p["name"]: p for p in self.detail(g)["parts"]}
+        cal, resa = rows["Cal"], rows["Resa"]
+        self.assertTrue(cal["seen_at"] and cal["started_at"])
+        self.assertEqual((cal["status"], cal["steps_done"], cal["done_at"]), ("doing", 1, None))
+        self.assertEqual((resa["status"], resa["seen_at"], resa["steps_done"]), ("todo", None, 0))
+        self.assertEqual(self.detail(g)["status"], "doing")
+        self.assertIn("seen", [e["what"] for e in self.detail(g)["events"]])
+        self.assertIsNone(self.part(g, self.desk).seen_at)  # the owner looking is not the person looking
+
+    def test_done_only_when_everyone_is(self):
+        g = self.group(self.desk, self.call)
+        self.assertEqual(self.status(self.owner, g["id"], "done").status_code, 400)
+        self.status(self.desk, self.part(g, self.desk).pk, "done")
+        self.assertEqual((self.detail(g)["status"], self.detail(g)["parts_done"], self.told(self.owner, "task_done"), self.told(self.owner, "task_all")), ("doing", 1, 1, 0))
+        self.status(self.call, self.part(g, self.call).pk, "done")
+        self.assertEqual((self.detail(g)["status"], self.told(self.owner, "task_all")), ("done", 1))
+        self.status(self.call, self.part(g, self.call).pk, "todo")
+        self.assertEqual((self.detail(g)["status"], self.detail(g)["done_at"]), ("doing", None))
+
+    def test_nobody_finishes_cancels_or_changes_the_part_of_someone_else(self):
+        g = self.group(self.desk, self.call)
+        part = self.part(g, self.call).pk
+        self.assertEqual(self.status(self.desk, part, "done").status_code, 404)
+        self.assertEqual(self.status(self.owner, part, "done").status_code, 403)
+        self.assertEqual(self.status(self.it, part, "done").status_code, 403)
+        self.assertEqual(self.status(self.call, part, "cancelled").status_code, 400)
+        self.assertEqual(self.status(self.call, g["id"], "cancelled").status_code, 404)
+        for user in (self.call, self.owner):
+            self.assertEqual(self.as_(user).patch(f"/api/tasks/{part}/", {"due_at": None}, format="json").status_code, 403)
+            self.assertEqual(self.as_(user).delete(f"/api/tasks/{part}/").status_code, 403)
+        self.assertEqual(self.as_(self.call).post(f"/api/tasks/{part}/steps/", {"text": "x"}, format="json").status_code, 403)
+        self.assertEqual(self.as_(self.it).post(f"/api/tasks/{g['id']}/take/").status_code, 403)
+
+    def test_only_managers_give_to_a_group(self):
+        for body in ({"people": [self.desk.pk, self.it.pk]}, {"everyone": True}):
+            self.assertEqual(self.as_(self.call).post("/api/tasks/", {"title": "x", **body}, format="json").status_code, 400)
+        for body in ({"people": [self.stranger.pk]}, {"people": [self.desk.pk], "desk": "call"}, {"everyone": True, "private": True}, {"people": [self.desk.pk], "assignee": self.call.pk}):
+            self.assertEqual(self.as_(self.owner).post("/api/tasks/", {"title": "x", **body}, format="json").status_code, 400, body)
+        single = self.make(self.owner, assignee=self.call.pk)["id"]
+        self.assertEqual(self.as_(self.owner).patch(f"/api/tasks/{single}/", {"people": [self.desk.pk]}, format="json").status_code, 400)
+
+    def test_people_can_be_changed_and_history_stays(self):
+        g = self.group(self.desk, self.call)
+        c = self.as_(self.owner)
+        self.assertEqual(c.patch(f"/api/tasks/{g['id']}/", {"people": []}, format="json").status_code, 400)
+        r = c.patch(f"/api/tasks/{g['id']}/", {"people": [self.desk.pk, self.it.pk]}, format="json")
+        self.assertEqual((r.status_code, r.data["parts_all"], len(r.data["parts"])), (200, 2, 3))
+        self.assertEqual((self.told(self.call, "task_removed"), self.told(self.it, "task_new"), self.told(self.desk, "task_new")), (1, 1, 1))
+        self.assertEqual(self.ids(self.call), set())
+        self.assertEqual(self.status(self.call, self.part(g, self.call).pk, "done").status_code, 400)
+        r = c.patch(f"/api/tasks/{g['id']}/", {"people": [self.call.pk]}, format="json")
+        self.assertEqual((r.data["parts_all"], self.part(g, self.call).status), (1, "todo"))
+        self.status(self.call, self.part(g, self.call).pk, "done")
+        self.assertEqual(self.detail(g)["status"], "done")
+        c.patch(f"/api/tasks/{g['id']}/", {"people": [self.call.pk, self.desk.pk]}, format="json")
+        self.assertEqual(self.detail(g)["status"], "doing")  # someone new has it still to do
+
+    def test_an_edit_reaches_everyone(self):
+        g = self.group(self.desk, self.call, due_at=self.soon(hours=1), alarm_before=0)
+        due = self.soon(hours=5)
+        self.as_(self.owner).patch(f"/api/tasks/{g['id']}/", {"title": "Read the new rules", "due_at": due}, format="json")
+        for p in (self.desk, self.call):
+            part = self.part(g, p)
+            self.assertEqual((part.title, part.due_at.isoformat(), part.alarm, self.told(p, "task_changed")), ("Read the new rules", due, "set", 1))
+
+    def test_everyone_has_an_alarm_of_their_own(self):
+        g = self.group(self.desk, self.call, due_at=self.soon(seconds=20), alarm_before=0)
+        now = timezone.now() + timedelta(minutes=1)
+        self.assertEqual(services.ring(now), 2)
+        self.assertEqual(self.told(self.owner, "task_alarm"), 0)
+        self.as_(self.call).post(f"/api/tasks/{self.part(g, self.call).pk}/stop/")
+        self.assertEqual((self.part(g, self.call).alarm, self.part(g, self.desk).alarm), ("off", "ringing"))
+
+    def test_late_is_said_to_each_and_once_to_the_owner(self):
+        self.group(self.desk, self.call, due_at=self.soon(minutes=1))
+        services.ring(timezone.now() + timedelta(minutes=30))
+        self.assertEqual([self.told(p, "task_late") for p in (self.desk, self.call, self.owner)], [1, 1, 1])
+
+    def test_who_leaves_does_not_hold_up_the_rest(self):
+        g = self.group(self.desk, self.call)
+        self.status(self.desk, self.part(g, self.desk).pk, "done")
+        self.assertEqual(self.as_(self.owner).patch(f"/api/people/{self.call.pk}/", {"is_active": False}, format="json").status_code, 200)
+        self.assertEqual((self.detail(g)["status"], self.detail(g)["parts_all"]), ("done", 1))
+
+    def test_who_joins_gets_the_open_tasks_for_all_staff(self):
+        g, some = self.group(), self.group(self.desk, self.call)
+        new = self.person("Newa", R.STAFF)
+        self.assertTrue(Task.objects.filter(part_of=g["id"], assignee=new).exists())
+        self.assertFalse(Task.objects.filter(part_of=some["id"], assignee=new).exists())
+        self.assertEqual(self.told(new, "task_new"), 1)
+
+    def test_the_next_round_does_not_wait_for_one_person(self):
+        g = self.group(self.desk, self.call, repeat="daily", due_at=self.soon(minutes=5))
+        self.status(self.desk, self.part(g, self.desk).pk, "done")
+        for _ in range(2):
+            services.ring(timezone.now() + timedelta(minutes=10))
+        new = Task.objects.get(follows=g["id"])
+        self.assertEqual((new.group, services.inside(new).count(), Task.objects.filter(group=True).count()), (True, 2, 2))
+        self.assertEqual(Task.objects.get(pk=g["id"]).status, "doing")
+
+    def test_cancel_and_bring_back(self):
+        g = self.group(self.desk, self.call)
+        self.status(self.desk, self.part(g, self.desk).pk, "done")
+        self.status(self.owner, g["id"], "cancelled")
+        self.assertEqual((self.part(g, self.desk).status, self.part(g, self.call).status), ("done", "cancelled"))
+        self.assertEqual(self.status(self.call, self.part(g, self.call).pk, "todo").status_code, 400)
+        self.assertEqual(self.status(self.owner, g["id"], "todo").data["status"], "doing")
+        self.assertEqual(self.part(g, self.call).status, "todo")
+
+    def test_the_group_talks_in_one_place(self):
+        g = self.group(self.desk, self.call)
+        self.as_(self.owner).post(f"/api/tasks/{g['id']}/comments/", {"text": "By tonight please"}, format="json")
+        self.assertEqual((self.told(self.desk, "task_comment"), self.told(self.call, "task_comment")), (1, 1))
+        self.assertEqual(Notification.objects.get(user=self.call, kind="task_comment").params["task"], self.part(g, self.call).pk)
+        r = self.as_(self.call).post(f"/api/tasks/{self.part(g, self.call).pk}/comments/", {"text": "Yes"}, format="json")
+        self.assertEqual([c["text"] for c in r.data["comments"]], ["By tonight please", "Yes"])
+        self.assertEqual((self.told(self.owner, "task_comment"), self.told(self.desk, "task_comment")), (1, 1))
+
+    def test_numbers_count_a_group_once(self):
+        g = self.group(due_at=self.soon(hours=1))
+        board = self.as_(self.owner).get("/api/dashboard/").data
+        self.assertEqual((board["totals"]["open"], board["totals"]["waiting"]), (1, 0))
+        self.assertEqual(next(p for p in board["people"] if p["id"] == self.call.pk)["open"], 1)
+        self.assertEqual(self.as_(self.call).get("/api/summary/").data["open"], 1)
+        self.assertEqual(self.as_(self.owner).delete(f"/api/tasks/{g['id']}/").status_code, 204)
+        self.assertEqual(Task.objects.count(), 0)
+
+    def test_a_single_task_is_tracked_too(self):
+        t = self.make(self.owner, assignee=self.call.pk)["id"]
+        self.assertIsNone(self.as_(self.owner).get(f"/api/tasks/{t}/").data["seen_at"])
+        self.as_(self.call).get(f"/api/tasks/{t}/")
+        self.assertIsNotNone(self.as_(self.owner).get(f"/api/tasks/{t}/").data["seen_at"])
+        self.assertEqual(self.status(self.call, t, "cancelled").status_code, 403)
+        self.assertIsNone(self.as_(self.owner).patch(f"/api/tasks/{t}/", {"assignee": self.desk.pk}, format="json").data["seen_at"])
+
+
+class Assistant(Base):
+    """Claude itself is not asked here: only what is sent, and what is done with the answer."""
+
+    def answered(self, shape, **values):
+        from unittest.mock import patch
+
+        return patch("work.ai.ask", return_value=shape.model_construct(**values))
+
+    def draft(self, user, **change):
+        from .ai import Draft
+
+        base = {"title": "Call the airline", "notes": "", "steps": [" One ", ""], "priority": "high", "due": "2027-01-31T17:00", "has_time": True, "who": "me", "people": [], "desk": None}
+        with self.answered(Draft, **base | change):
+            r = self.as_(user).post("/api/ai/task/", {"text": "call airline 5pm"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        return r.data
+
+    def test_a_draft_is_checked_and_nothing_is_saved(self):
+        d = self.draft(self.owner, who="people", people=[self.call.pk, self.stranger.pk, 99999])
+        self.assertEqual((d["people"], d["steps"], d["priority"], d["alarm_before"]), ([self.call.pk], ["One"], 2, 0))
+        self.assertEqual(d["due_at"].isoformat(), "2027-01-31T17:00:00+05:45")
+        self.assertEqual(self.draft(self.owner, due="soon")["due_at"], None)
+        self.assertEqual(self.draft(self.owner, who="desk", desk="kitchen")["desk"], "")
+        self.assertEqual(Task.objects.count(), 0)
+
+    def test_staff_get_no_group_from_it(self):
+        self.assertFalse(self.draft(self.call, who="all_staff")["everyone"])
+        self.assertEqual(self.draft(self.call, who="people", people=[self.desk.pk, self.it.pk])["people"], [])
+
+    def test_the_day_is_for_managers_and_holds_nothing_private(self):
+        from .ai import Summary
+
+        self.make(self.call, title="My secret", private=True)
+        self.make(self.owner, title="Open work", assignee=self.call.pk)
+        self.assertEqual(self.as_(self.call).post("/api/ai/day/").status_code, 403)
+        with self.answered(Summary, headline="Calm", points=["One open"], next=[]) as asked:
+            self.assertEqual(self.as_(self.owner).post("/api/ai/day/").data["headline"], "Calm")
+        sent = str(asked.call_args)
+        self.assertIn("Open work", sent)
+        self.assertNotIn("My secret", sent)
+        self.assertNotIn(self.call.phone, sent)
+
+    def test_without_a_key_it_says_so(self):
+        from unittest.mock import patch
+
+        with patch("work.ai.ready", return_value=False):
+            self.assertEqual(self.as_(self.call).get("/api/ai/").data, {"on": False})
+            self.assertEqual(self.as_(self.call).post("/api/ai/steps/", {"title": "x"}, format="json").status_code, 503)

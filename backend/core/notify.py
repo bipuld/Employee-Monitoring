@@ -1,0 +1,172 @@
+"""In-app notifications, mirrored to phones through Expo's push service and to browsers."""
+import json
+import logging
+import urllib.request
+from datetime import date
+
+from django.conf import settings
+from django.db import transaction
+
+from days.bs import MONTHS_NE, digits, to_bs
+
+from .live import tell
+from .models import Notification, PushDevice, User
+
+log = logging.getLogger(__name__)
+EXPO_URL = "https://exp.host/--/api/v2/push/send"
+
+TEXT = {
+    "en": {
+        "task_new": ("New task from {name}", "{title}"),
+        "task_desk": ("New task for your desk", "{title}, from {name}"),
+        "task_changed": ("Task changed", "{title}: {what}"),
+        "task_done": ("Task done", "{name} finished: {title}"),
+        "task_blocked": ("{name} is blocked", "{title}"),
+        "task_all": ("Everyone has finished", "{title}"),
+        "task_removed": ("You were taken off a task", "{title}"),
+        "task_comment": ("{name} on {title}", "{text}"),
+        "task_alarm": ("Task alarm", "{title}"),
+        "task_late": ("Task is late", "{title}"),
+        "mail_new": ("New email from {name}", "{title}"),
+        "missed_call": ("Missed call", "{name} called you"),
+        "joined": ("{name} joined the team", "{role}"),
+        "event_new": ("New in the calendar, from {name}", "{title}, {date}"),
+        "event_soon": ("{when}", "{title}"),
+    },
+    "ne": {
+        "task_new": ("{name} बाट नयाँ काम", "{title}"),
+        "task_desk": ("तपाईंको डेस्कको नयाँ काम", "{title}, {name} बाट"),
+        "task_changed": ("काम फेरियो", "{title}: {what}"),
+        "task_done": ("काम सकियो", "{name} ले सक्नुभयो: {title}"),
+        "task_blocked": ("{name} को काम रोकियो", "{title}"),
+        "task_all": ("सबैले काम सके", "{title}"),
+        "task_removed": ("तपाईंलाई कामबाट हटाइयो", "{title}"),
+        "task_comment": ("{name}, {title} मा", "{text}"),
+        "task_alarm": ("कामको अलार्म", "{title}"),
+        "task_late": ("काम ढिला भयो", "{title}"),
+        "mail_new": ("{name} बाट नयाँ इमेल", "{title}"),
+        "missed_call": ("छुटेको कल", "{name} ले कल गर्नुभएको थियो"),
+        "joined": ("{name} टोलीमा आउनुभयो", "{role}"),
+        "event_new": ("{name} ले पात्रोमा थप्नुभयो", "{title}, {date}"),
+        "event_soon": ("{when}", "{title}"),
+    },
+}
+WHAT = {
+    "en": {"todo": "to do", "doing": "started", "blocked": "blocked", "done": "done", "cancelled": "cancelled", "due": "new time", "edited": "edited"},
+    "ne": {"todo": "गर्न बाँकी", "doing": "सुरु भयो", "blocked": "रोकियो", "done": "सकियो", "cancelled": "रद्द", "due": "नयाँ समय", "edited": "सम्पादन"},
+}
+
+# For the filters and for what someone does not want to hear. An alarm someone set cannot be muted here.
+GROUPS = {
+    "tasks": ("task_new", "task_desk", "task_changed", "task_done", "task_late", "task_blocked", "task_all", "task_removed"),
+    "comments": ("task_comment",),
+    "people": ("missed_call", "joined"),
+    "mail": ("mail_new",),
+    "alarm": ("task_alarm",),
+    "calendar": ("event_new", "event_soon"),
+}
+GROUP_OF = {kind: group for group, kinds in GROUPS.items() for kind in kinds}
+CAN_MUTE = ("tasks", "comments", "people", "mail", "calendar")
+
+
+class _Blank(dict):
+    def __missing__(self, key):
+        return ""
+
+
+def _when(lead, language, clock=""):
+    if lead == "soon":
+        return f"आज {clock} बजे" if language == "ne" else f"Today at {clock}"
+    if language == "ne":
+        return {0: "आज", 1: "भोलि"}.get(lead) or f"{digits(lead)} दिनमा"
+    return {0: "Today", 1: "Tomorrow"}.get(lead) or f"In {lead} days"
+
+
+def _date(iso, language):
+    day = date.fromisoformat(iso)
+    if language == "en":
+        return f"{day.day} {day:%B %Y}"
+    y, m, d = to_bs(day)
+    return f"{digits(y)} {MONTHS_NE[m - 1]} {digits(d)}"
+
+
+def render(notification, language):
+    title, body = TEXT[language][notification.kind]
+    params = _Blank(notification.params)
+    if "what" in params:
+        params["what"] = WHAT[language].get(params["what"], params["what"])
+    if "role" in params:
+        params["role"] = User.Role(params["role"]).label
+    if "when" in params:
+        params["when"] = _when(params["when"], language, params.get("clock", ""))
+    if "day" in params:
+        params["date"] = _date(params["day"], language)
+    if language == "ne" and params.get("title_ne"):
+        params["title"] = params["title_ne"]
+    return title.format_map(params), body.format_map(params).strip()
+
+
+def place(params):
+    """Where a tap leads in the portal."""
+    if params.get("day"):
+        return f"/calendar?day={params['day']}"
+    if params.get("mail"):
+        return "/mail"
+    if params.get("task"):
+        return f"/tasks/{params['task']}"
+    return f"/messages/direct-{params['person']}" if params.get("person") else "/"
+
+
+def notify(users, kind, **params):
+    """In the list, on screen at once if the app is open, and as a push."""
+    person = params.get("person")
+    face = User.objects.filter(pk=person).values_list("photo", flat=True).first() if person else ""
+    for user in users:
+        quiet = GROUP_OF[kind] in user.muted
+        n = Notification.objects.create(user=user, kind=kind, params=params)
+        title, body = render(n, user.language)
+        tell(user.pk, {"type": "notice", "id": n.pk, "kind": kind, "title": title, "body": body, "task": params.get("task"), "person": person, "day": params.get("day"), "quiet": quiet})
+        if quiet:
+            continue
+        data = {"kind": kind, **({"person": person} if person else {}), **({"task": params["task"]} if params.get("task") else {}), **({"day": params["day"]} if params.get("day") else {})}
+        push(user, title, body, data, photo=face, url=place(params))
+
+
+def push(user, title, body, data, photo="", **look):
+    """A message can be answered and a call taken from the notification itself."""
+    from . import jobs, tasks
+
+    kind = "call" if "call" in data else "message" if "chat" in data else "alarm" if data.get("kind") == "task_alarm" else "news"
+    messages = [
+        {"to": device.token, "title": title, "body": body[:180], "sound": "alarm.wav" if kind == "alarm" else "ring.wav" if kind == "call" else "default",
+         "channelId": {"call": "calls", "message": "messages", "alarm": "alarms", "news": "tasks"}[kind],
+         **({"categoryId": kind} if kind != "news" else {}), "priority": "high", "data": data}
+        for device in user.devices.all()
+    ]
+    browsers = list(user.browsers.values_list("pk", flat=True))
+    if browsers:
+        payload = {"title": title, "body": body[:240], "lang": user.language, "photo": f"/api/photo/{photo}/" if photo else "", **{k: v for k, v in look.items() if v}, **data}
+        # A call is over soon; other news may wait until the computer is switched on again.
+        transaction.on_commit(lambda: [jobs.run(tasks.send_browser, b, payload, 40 if "call" in data else 12 * 3600) for b in browsers])
+    if messages and settings.PUSH_ENABLED:
+        transaction.on_commit(lambda: jobs.run(tasks.send_push, messages))
+
+
+def _send_all(messages):
+    """True when the push service took them. The in-app notification is there in any case."""
+    try:
+        for i in range(0, len(messages), 100):  # Expo accepts 100 per request
+            _send(messages[i : i + 100])
+    except Exception as e:
+        log.warning("Push failed: %s", type(e).__name__)
+        return False
+    return True
+
+
+def _send(batch):
+    request = urllib.request.Request(EXPO_URL, data=json.dumps(batch).encode(), headers={"Content-Type": "application/json", "Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=10) as response:
+        tickets = json.load(response).get("data", [])
+    dead = [m["to"] for m, t in zip(batch, tickets) if t.get("details", {}).get("error") == "DeviceNotRegistered"]
+    if dead:
+        PushDevice.objects.filter(token__in=dead).delete()

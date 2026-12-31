@@ -1,0 +1,60 @@
+{% extends "admin/base.html" %}
+{% load i18n %}
+{% block title %}Dashboard | {{ site_title }}{% endblock %}
+{% block branding %}{% include "unfold/helpers/site_branding.html" %}{% endblock %}
+{% block content %}
+<div class="gg">
+  <header class="sm-head">
+    <div><p>{% now "l j F" %}</p><h1>Hello, {{ request.user.name }}</h1></div>
+    <nav>
+      <a class="sm-btn" href="{% url 'admin:core_invitation_add' %}">Invite someone</a>
+      <a class="sm-btn sm-main" href="{% url 'admin:work_task_add' %}">Send a task</a>
+    </nav>
+  </header>
+  {% if no_company %}<p class="sm-note">You do not belong to a company yet. <a href="{% url 'admin:core_company_add' %}">Add your company</a>, and you become its owner.</p>{% endif %}
+
+  <section class="sm-numbers">
+    {% for n in numbers %}<div class="sm-card"><span>{{ n.label }}</span><b{% if n.bad and n.n %} class="sm-bad"{% endif %}>{{ n.n }}</b><small>{{ n.hint }}</small></div>{% endfor %}
+  </section>
+
+  <div class="sm-two">
+    <section class="sm-card">
+      <h2>The last 7 days</h2>
+      <p class="sm-key"><i class="sm-made"></i> Made <i class="sm-done"></i> Done</p>
+      <div class="sm-days">
+        {% for d in days %}
+          <div title="{{ d.day|date:'l j F' }}: {{ d.made }} made, {{ d.done }} done">
+            <span class="sm-bars"><i class="sm-made" style="height:{{ d.made_part }}%"></i><i class="sm-done" style="height:{{ d.done_part }}%"></i></span>
+            <small>{{ d.day|date:"D" }}</small><small>{{ d.made }} / {{ d.done }}</small>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="sm-card">
+      <h2>Open at each desk</h2>
+      {% for d in desks %}
+        <a class="sm-desk" href="{% url 'admin:work_task_changelist' %}?desk__exact={{ d.value }}"><span>{{ d.label }}<small>{{ d.people }} {{ d.people|pluralize:"person,people" }}</small></span><i><u style="width:{{ d.part }}%"></u></i><b>{{ d.open }}</b></a>
+      {% endfor %}
+    </section>
+    <section class="sm-card">
+      <h2>Group tasks</h2>
+      {% for g in groups %}
+        <a class="sm-group" href="{% url 'admin:work_task_change' g.task.pk %}"><span>{{ g.task.title }}{% if g.blocked %}<em>{{ g.blocked }} blocked</em>{% endif %}</span><i><u style="width:{{ g.part }}%"></u></i><small>{{ g.done }} of {{ g.all }} finished</small></a>
+      {% empty %}<p>No group task is open.</p>{% endfor %}
+    </section>
+    <section class="sm-card">
+      <h2>What happened</h2>
+      {% for e in events %}
+        <a class="sm-event" href="{% url 'admin:work_task_change' e.task.part_of_id|default:e.task_id %}"><span><b>{{ e.actor.name|default:"Staff Management System" }}</b> {{ e.told }}</span><small>{{ e.task.title }}, {{ e.at|timesince }} ago</small></a>
+      {% empty %}<p>Nothing yet.</p>{% endfor %}
+    </section>
+  </div>
+
+  <section class="sm-card">
+    <h2>This server</h2>
+    <div class="sm-checks">
+      {% for c in checks %}<div><b class="{% if c.on %}sm-on{% else %}sm-off{% endif %}">{{ c.on|yesno:"On,Off" }}</b><span>{{ c.label }}{% if not c.on %}<small>{{ c.hint }}</small>{% endif %}</span></div>{% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

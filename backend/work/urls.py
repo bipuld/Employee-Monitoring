@@ -1,0 +1,20 @@
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from . import ai_views, views
+
+router = DefaultRouter()
+router.register("tasks", views.TaskViewSet, "task")
+
+urlpatterns = [
+    path("alarms/", views.AlarmsView.as_view()),
+    path("desks/", views.DesksView.as_view()),
+    path("summary/", views.SummaryView.as_view()),
+    path("dashboard/", views.DashboardView.as_view()),
+    path("ai/", ai_views.AiView.as_view()),
+    path("ai/task/", ai_views.AiTaskView.as_view()),
+    path("ai/steps/", ai_views.AiStepsView.as_view()),
+    path("ai/reply/", ai_views.AiReplyView.as_view()),
+    path("ai/day/", ai_views.AiDayView.as_view()),
+    path("", include(router.urls)),
+]

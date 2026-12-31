@@ -1,0 +1,82 @@
+import { QueryClient, keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+
+import { ApiError, api, post, problem } from './api'
+import { play } from './sound'
+import { toast } from './store'
+import type { Dashboard, Desk, Draft, Invitation, Month, Notice, Page, Person, Soon, Status, Summary, Task, TaskDetail, TaskInput, Weather } from './types'
+
+export const cache = new QueryClient({
+  defaultOptions: { queries: { staleTime: 20000, retry: (n, e) => n < 2 && e instanceof ApiError && (e.status === 0 || e.status >= 500) } },
+})
+export const again = (...keys: string[]) => keys.forEach((k) => void cache.invalidateQueries({ queryKey: [k] }))
+/** Everything that is counted or listed from tasks. */
+export const tasksChanged = () => again('tasks', 'alarms', 'summary', 'desks', 'dashboard')
+
+export type Ask = Partial<Record<'view' | 'scope' | 'desk' | 'start' | 'status' | 'assignee' | 'q', string>>
+export const useTasks = (ask: Ask) => {
+  const q = new URLSearchParams({ size: '300', ...Object.fromEntries(Object.entries(ask).filter(([, v]) => v)) }).toString()
+  return useQuery({ queryKey: ['tasks', q], queryFn: () => api<Page<Task>>(`/api/tasks/?${q}`).then((r) => r.results), placeholderData: keepPreviousData })
+}
+export const useTask = (id: number | null) =>
+  useQuery({ queryKey: ['task', id], enabled: id !== null, queryFn: () => api<TaskDetail>(`/api/tasks/${id}/`) })
+export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: () => api<Summary>('/api/summary/') })
+export const useDashboard = () => useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard/') })
+export const useDesks = () => useQuery({ queryKey: ['desks'], queryFn: () => api<Desk[]>('/api/desks/') })
+export const usePeople = () => useQuery({ queryKey: ['people'], queryFn: () => api<Person[]>('/api/people/') })
+export const usePerson = (id?: number | null) => usePeople().data?.find((p) => p.id === id)
+export const useInvitations = (on: boolean) => useQuery({ queryKey: ['invitations'], enabled: on, queryFn: () => api<Invitation[]>('/api/invitations/') })
+export const useNotices = () => useQuery({ queryKey: ['notices'], queryFn: () => api<Page<Notice> & { unread: number }>('/api/notifications/') })
+export const useAlarms = () => useQuery({ queryKey: ['alarms'], queryFn: () => api<Task[]>('/api/alarms/'), refetchInterval: 60000 })
+
+export const calendarChanged = () => again('month', 'soon', 'moved')
+export const useSoon = () => useQuery({ queryKey: ['soon'], refetchInterval: 600000, queryFn: () => api<Soon>('/api/calendar/soon/') })
+export const useMonth = (system: string, year: number, month: number) =>
+  useQuery({ queryKey: ['month', system, year, month], placeholderData: keepPreviousData, queryFn: () => api<Month>(`/api/calendar/?system=${system}&year=${year}&month=${month}`) })
+export const useWeather = () => useQuery({ queryKey: ['weather'], staleTime: 600000, refetchInterval: 900000, queryFn: () => api<Weather>('/api/weather/') })
+
+/** Whether the assistant is set up on the server. */
+export const useAi = () => !!useQuery({ queryKey: ['ai'], staleTime: 300000, queryFn: () => api<{ on: boolean }>('/api/ai/') }).data?.on
+export async function draftTask(text: string): Promise<Partial<TaskInput>> {
+  const { people, everyone, ...d } = await api<Draft>('/api/ai/task/', { method: 'POST', body: { text }, wait: 90000 })
+  return { ...d, ...(everyone ? { everyone } : people.length > 1 ? { people } : people.length ? { assignee: people[0] } : {}) }
+}
+
+const fail = (e: unknown) => toast({ title: problem(e), tone: 'bad' })
+function keep(t: TaskDetail) {
+  cache.setQueryData(['task', t.id], t)
+  tasksChanged()
+}
+
+export const useAddTask = () =>
+  useMutation({ mutationFn: (body: Partial<TaskInput>) => post<TaskDetail>('/api/tasks/', body), onSuccess: keep })
+export const useEditTask = () =>
+  useMutation({ mutationFn: ({ id, ...body }: Partial<TaskInput> & { id: number }) => api<TaskDetail>(`/api/tasks/${id}/`, { method: 'PATCH', body }), onSuccess: keep })
+export const useDropTask = () =>
+  useMutation({ mutationFn: (id: number) => api(`/api/tasks/${id}/`, { method: 'DELETE' }), onSuccess: tasksChanged, onError: fail })
+
+/** status, take, comments, steps, snooze, stop. */
+export const useTaskAction = () =>
+  useMutation({
+    mutationFn: ({ id, path, body, method = 'POST' }: { id: number; path: string; body?: unknown; method?: string }) =>
+      api<TaskDetail>(`/api/tasks/${id}/${path}/`, { method, body }),
+    onSuccess: keep,
+    onError: (e) => {
+      fail(e)
+      again('task')
+      tasksChanged()
+    },
+  })
+
+/** Shown at once in every list, and put right by the answer. */
+export async function setStatus(task: Pick<Task, 'id' | 'title' | 'status'>, status: Status, quiet = false) {
+  const before = task.status
+  cache.setQueriesData<Task[]>({ queryKey: ['tasks'] }, (all) => all?.map((t) => (t.id === task.id ? { ...t, status, done_at: status === 'done' ? new Date().toISOString() : null } : t)))
+  if (status === 'done') play('note_drop', 0.5)
+  try {
+    keep(await post<TaskDetail>(`/api/tasks/${task.id}/status/`, { status }))
+    if (status === 'done' && !quiet) toast({ title: 'Done', body: task.title, tone: 'good', act: { label: 'Undo', run: () => void setStatus({ ...task, status }, before, true) } })
+  } catch (e) {
+    tasksChanged()
+    fail(e)
+  }
+}

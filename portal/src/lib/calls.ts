@@ -1,0 +1,127 @@
+import { create } from 'zustand'
+
+import { ApiError, api, me, post } from './api'
+import { again } from './queries'
+import { hush, loop } from './sound'
+import { toast } from './store'
+import type { Call, CallSetup } from './types'
+
+/** `inside`: this person takes part, not only hears it ring. `setup` is there once the page may connect. */
+interface State { call: Call | null; setup: CallSetup | null; inside: boolean; small: boolean; group: Call | null }
+export const useCall = create<State>(() => ({ call: null, setup: null, inside: false, small: false, group: null }))
+const RING_MS = 45000
+let timer: ReturnType<typeof setTimeout> | undefined
+const heard = new Set<string>()
+const now = () => useCall.getState().call
+
+function quiet() {
+  clearTimeout(timer)
+  hush('ring')
+  hush('calling')
+}
+function clear() {
+  quiet()
+  useCall.setState({ call: null, setup: null, inside: false, small: false })
+  again('calls')
+}
+function enter(call: Call) {
+  quiet()
+  useCall.setState({ call, inside: true })
+  post<CallSetup>(`/api/calls/${call.id}/setup/`)
+    .then((setup) => now()?.id === call.id && useCall.setState({ setup }))
+    .catch(() => void hangUp())
+}
+
+/** Every change of a call arrives here, from the live link or from our own requests. */
+export function onCall(c: Call) {
+  if (c.group) return onGroup(c)
+  const id = me()?.id
+  const current = now()
+  if (c.state === 'ringing') {
+    if (current) return
+    useCall.setState({ call: c, setup: null, inside: false, small: false })
+    loop(c.caller === id ? 'calling' : 'ring', c.caller === id ? 0.5 : 1)
+    clearTimeout(timer)
+    timer = setTimeout(() => (c.caller === id ? void hangUp() : now()?.id === c.id && clear()), RING_MS)
+    return
+  }
+  if (current?.id !== c.id) return again('calls')
+  if (c.state === 'active') {
+    if (c.caller !== id && c.answered_by !== id) return clear()
+    if (current.state !== 'active') enter(c)
+    return
+  }
+  clear()
+  if (c.caller === id && c.state === 'declined') toast({ title: `${c.name} declined the call` })
+  if (c.caller === id && c.state === 'missed') toast({ title: `${c.name} did not answer` })
+}
+
+/** A team call runs from its first moment. It rings for the others, who can join until it ends. */
+function onGroup(c: Call) {
+  const id = me()?.id ?? 0
+  const running = c.state === 'active' && c.members.length > 0
+  const current = now()
+  useCall.setState({ group: running ? c : null })
+  if (current?.id === c.id) {
+    if (!running || (!useCall.getState().inside && c.members.includes(id))) return clear()
+    return useCall.setState({ call: c })
+  }
+  if (!running || current || c.members.includes(id) || c.age * 1000 > RING_MS || heard.has(c.id)) return
+  heard.add(c.id)
+  useCall.setState({ call: c, setup: null, inside: false, small: false })
+  loop('ring')
+  clearTimeout(timer)
+  timer = setTimeout(() => now()?.id === c.id && !useCall.getState().inside && clear(), RING_MS)
+}
+
+const reason = (e: unknown, chat = '') =>
+  !(e instanceof ApiError) || e.status !== 409 ? 'The call could not start.'
+    : e.body.code === 'full' ? 'The call is full. Eight people can join.'
+    : e.body.code === 'over' ? 'The call is over.'
+    : chat === 'team' ? 'You are in another call.' : 'This person is in another call.'
+
+export async function startCall(chat: string, video: boolean) {
+  if (now()) return
+  try {
+    const c = await post<Call>('/api/calls/', { chat, video })
+    if (c.group) enter(c)
+    onCall(c)
+  } catch (e) {
+    toast({ title: reason(e, chat), tone: 'bad' })
+  }
+}
+export async function answer() {
+  const c = now()
+  if (!c) return
+  quiet()
+  try {
+    const joined = await post<Call>(`/api/calls/${c.id}/answer/`)
+    if (c.group) enter(joined)
+    onCall(joined)
+  } catch (e) {
+    clear()
+    toast({ title: reason(e), tone: 'bad' })
+  }
+}
+export async function decline() {
+  const c = now()
+  clear()
+  if (c && !c.group) await post(`/api/calls/${c.id}/decline/`).catch(() => undefined)
+}
+export async function hangUp() {
+  const c = now()
+  clear()
+  if (c) await post(`/api/calls/${c.id}/end/`).catch(() => undefined)
+}
+/** The same person joined on another device, which goes on with the call. */
+export const moved = () => clear()
+export const newTicket = async (id: string) => (await post<CallSetup>(`/api/calls/${id}/setup/`)).ticket
+/** For a page that was opened while it still rings. */
+export async function checkRinging() {
+  const calls = await api<Call[]>('/api/calls/').catch(() => [])
+  const ringing = calls.find((c) => !c.group && c.state === 'ringing' && c.caller !== me()?.id)
+  if (ringing) onCall(ringing)
+  const group = calls.find((c) => c.group && c.state === 'active')
+  if (group) onGroup(group)
+  else useCall.setState({ group: null })
+}
