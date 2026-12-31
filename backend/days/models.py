@@ -49,6 +49,7 @@ class Moved(models.Model):
     date = models.DateField(null=True, blank=True)
 
     class Meta:
+        verbose_name = "moved festival"
         constraints = [models.UniqueConstraint(fields=["company", "key", "year"], name="one_move_a_year")]
 
 

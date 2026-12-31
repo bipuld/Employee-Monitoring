@@ -251,7 +251,7 @@ input[type='checkbox'] { accent-color: var(--sun); width: 17px; height: 17px; }
 .hero-top { display: flex; justify-content: space-between; min-height: 24px; }
 .hero-pin { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; background: rgb(255 255 255 / 15%); border-radius: 18px; padding: 6px 14px 6px 11px; }
 .hero-mid { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex: 1; }
-.hero-clock { font-size: clamp(64px, 8.4vw, 128px); line-height: 1; font-weight: 500; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
+.hero-clock { font-size: clamp(64px, 8.4vw, 128px); line-height: 1; font-weight: 500; letter-spacing: -0.06em; }
 .hero-clock small { color: inherit; opacity: 0.75; font-size: 0.26em; letter-spacing: 0; margin-left: 0.4em; }
 .hero-ne { font-size: 27px; font-weight: 700; line-height: 1.35; margin-top: 8px; }
 .hero-date { font-weight: 500; }
@@ -609,7 +609,7 @@ dialog { border: 0; padding: 0; color: inherit; max-width: none; max-height: non
   .top-do .btn { width: 44px; padding: 0; } .top-do .btn span { display: none; }
   .toasts { bottom: 76px; right: 16px; }
   .hero { min-height: 0; border-radius: 26px; } .hero-in, .hero-small .hero-in { padding: 16px 18px; } .hero-mid { flex-wrap: wrap; } .hero-sky { justify-items: start; text-align: left; } .hero-small .hero-sky { justify-items: end; text-align: right; }
-  .cal-box { padding: 10px; } .cal-names, .cal { gap: 4px; } .cal-names { font-size: 12px; } .cal-names span { padding: 0 3px; } .cal-day { min-height: 60px; padding: 5px; border-radius: 12px; } .cal-no { flex-wrap: wrap; } .cal-no b { font-size: 19px; } .cal-today .cal-no b { padding: 0 6px; margin: 0; }
+  .cal-box { padding: 10px; } .cal-names, .cal { gap: 4px; } .cal-names { font-size: 12px; } .cal-names span { padding: 0 3px; } .cal-day { min-height: 60px; padding: 5px; border-radius: 12px; } .cal-no { flex-direction: column; align-items: center; } .cal-no b { font-size: 19px; } .cal-today .cal-no b { padding: 0 6px; margin: 0; } .cal-day { align-items: center; }
   .cal-event { font-size: 0; border-left: 0; height: 6px; width: 6px; border-radius: 3px; background: var(--sun-lit); padding: 0; } .cal-event-off { background: var(--bad); } .cal-event.kind-festival:not(.cal-event-off) { background: var(--faint); } .cal-more { display: none; }
   .main { padding: 6px 14px 90px; }
   .main-full { padding: 0 8px 72px; }

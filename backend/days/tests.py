@@ -12,6 +12,7 @@ from core.models import Company, Notification, User
 from core.tests import as_, team
 
 from . import bs, festivals, services, weather
+from .festivals import of_year
 
 
 NPT = ZoneInfo("Asia/Kathmandu")
@@ -173,3 +174,14 @@ class Weather(APITestCase):
             r = [as_(self.cal).get("/api/weather/") for _ in range(3)][-1]
         self.assertEqual((ask.call_count, r.status_code, r.data["ready"]), (1, 200, False))
         json.dumps(r.data)
+
+
+class ControlPanel(APITestCase):
+    def test_a_moved_festival_is_chosen_by_its_name(self):
+        team(self)
+        boss = User.objects.create_superuser(username="admin", email="admin@example.com", password="correct horse 1", company=self.company)
+        self.client.force_login(boss)
+        self.assertContains(self.client.get("/admin/days/moved/add/"), "Buddha")
+        r = self.client.post("/admin/days/moved/add/", {"company": self.company.pk, "key": of_year(2083)[0]["key"], "year": 2083, "date": "2026-04-20"})
+        self.assertEqual(r.status_code, 302)
+        self.assertContains(self.client.get("/admin/days/moved/"), of_year(2083)[0]["title"])

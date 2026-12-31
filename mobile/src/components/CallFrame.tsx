@@ -1,6 +1,6 @@
 import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { requestCameraPermissionsAsync } from 'expo-image-picker';
-import { useKeepAwake } from 'expo-keep-awake';
+import { useAwake } from '@/lib/awake';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -20,7 +20,7 @@ const safe = () => API_URL.replace(/^http:/, 'https:');
  * so this also lets calls work with a server on the same Wi-Fi.
  */
 export function CallFrame({ call, video, start }: FrameProps) {
-  useKeepAwake(); // a phone that falls asleep would switch the camera off
+  useAwake('CallFrame'); // a phone that falls asleep would switch the camera off
   const view = useRef<WebView<object>>(null);
   const socket = useRef<WebSocket | null>(null);
   const [allowed, setAllowed] = useState(false);

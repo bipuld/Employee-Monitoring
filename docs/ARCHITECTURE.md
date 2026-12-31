@@ -1,0 +1,49 @@
+# How it fits together
+
+```mermaid
+flowchart LR
+  P[Web portal<br/>React] -- REST and WebSocket --> D
+  M[Phone app<br/>React Native] -- REST and WebSocket --> D
+  A[Control panel<br/>/admin/] --> D
+  subgraph D[Django]
+    R[REST API] --- L[Live updates<br/>Channels] --- J[Background work<br/>Celery]
+  end
+  D --> DB[(Database)]
+  J --> Mail[Email and push]
+  J --> W[Weather]
+  D --> Box[Company mailboxes<br/>IMAP and SMTP]
+  D --> AI[Assistant<br/>Claude API]
+```
+
+## The server, `backend`
+
+| App | Holds |
+| --- | --- |
+| `core` | Companies, people, roles, sign-in, invitations, notifications, messages, calls, live updates, the look of the control panel |
+| `work` | Tasks, group tasks, steps, comments, history, alarms, the overview, the assistant |
+| `days` | Bikram Sambat dates, festivals, events, reminders, weather |
+| `inbox` | Company mailboxes. No email is stored in the database |
+
+- **Companies stay apart.** Every query starts from the company of the person who asks. Something from another company answers 404, as if it did not exist.
+- **Sign-in** gives a short access token and a longer refresh token. A new password signs out all other devices. Ten wrong passwords lock an account for 15 minutes.
+- **Live updates.** One WebSocket for each open portal or app. A change in the database sends a small message, and the screens fetch what changed.
+- **Background work** runs inside the server process. With `CELERY_BROKER_URL`, a separate worker does it.
+- **A group task** is one task with a part for each person. The group is finished when every part is finished. People who join a company later also get the open tasks for all staff.
+- **The assistant** sees no private tasks, messages or email. It only suggests; a person saves.
+
+## Dates
+
+`days/bs.py` and `portal/src/lib/bs.ts` hold the same table of month lengths (`mobile/src/lib/bs.ts` is a copy). Festivals that follow the moon are calculated in `days/festivals.py` and `days/sky.py`. When the government publishes a new year, compare the dates and add the year to `LISTED`.
+
+## The portal and the phone app
+
+Both keep server data in TanStack Query and small local state in Zustand. Company colour: `portal/src/lib/brand.ts` and `mobile/src/lib/theme.ts`.
+
+In the browser the phone app rings only while its tab is open. On a real phone the alarm is handed to Android or iOS and rings with the app closed. That needs a build of the app, Expo Go is not enough:
+
+```
+cd mobile
+npx eas-cli build --profile office --platform android
+```
+
+A few internal names still say `karya`, the working title. They are not shown to anyone.

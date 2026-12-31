@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: staff-management-system
+    runtime: docker
+    plan: starter
+    numInstances: 1
+    healthCheckPath: /healthz
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: PUSH_ENABLED
+        value: "1"
+      - key: NUM_PROXIES
+        value: "1"

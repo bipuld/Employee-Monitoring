@@ -62,7 +62,7 @@ function Ahead({ now, done, all }: { now: Date; done: number; all: number }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <View style={{ flex: 1 }}>
           <Txt size={14} weight={600} tone="soft">{at ? `Next alarm${daysFromToday(at) ? `, ${dueText(next.alarm_at!).split(',')[0]}` : ''}` : 'Next alarm'}</Txt>
-          <Txt size={at ? 50 : 26} weight={800} tone="sunLit" style={{ fontVariant: ['tabular-nums'] }}>{at ? clock(at) : 'None set'}</Txt>
+          <Txt size={at ? 50 : 26} weight={800} tone="sunLit">{at ? clock(at) : 'None set'}</Txt>
           <Txt numberOfLines={2}>{next?.title ?? 'Give a task a time, and it rings here.'}</Txt>
         </View>
         <Icon name={at ? 'alarm' : 'alarm-off'} size={52} color={c.sunLit} />

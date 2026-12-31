@@ -1,4 +1,4 @@
-import { useKeepAwake } from 'expo-keep-awake';
+import { useAwake } from '@/lib/awake';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Modal, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -62,7 +62,7 @@ export function AlarmLayer() {
 }
 
 function Ringing({ task, now, more, answer }: { task: Task; now: Date; more: number; answer: (minutes: number, done?: boolean) => void }) {
-  useKeepAwake();
+  useAwake('AlarmLayer');
   const edge = useSafeAreaInsets();
   const swing = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -76,7 +76,7 @@ function Ringing({ task, now, more, answer }: { task: Task; now: Date; more: num
       <View accessibilityViewIsModal style={{ flex: 1, backgroundColor: '#F5B301', paddingTop: edge.top + 24, paddingBottom: edge.bottom + 24, paddingHorizontal: 24, justifyContent: 'space-between' }}>
         <View style={{ alignItems: 'center', gap: 4, marginTop: 24 }}>
           <Animated.View style={{ transform: [{ rotate: swing.interpolate({ inputRange: [-1, 1], outputRange: ['-14deg', '14deg'] }) }] }}><Icon name="alarm" size={74} color={INK} /></Animated.View>
-          <Txt size={84} weight={800} color={INK} style={{ fontVariant: ['tabular-nums'], marginTop: 10 }}>{clock(now)}</Txt>
+          <Txt size={84} weight={800} color={INK} style={{ marginTop: 10 }}>{clock(now)}</Txt>
         </View>
         <View style={{ gap: 8 }}>
           <Txt size={30} weight={800} color={INK} style={{ textAlign: 'center' }} accessibilityRole="alert">{task.title}</Txt>
