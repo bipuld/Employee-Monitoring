@@ -1,13 +1,50 @@
 """Admin dashboard and shared admin helpers. Private tasks, messages and emails are excluded."""
+import copy
 import csv
 from datetime import timedelta
 
+from django import forms
 from django.conf import settings
+from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.utils import timezone
 
 from . import mail
-from .models import DESKS, Invitation, User
+from .models import DESKS, Company, Invitation, User
+
+
+def companies(request):
+    """The companies this administrator works on: superusers on all, others on their own."""
+    return Company.objects.all() if request.user.is_superuser else Company.objects.filter(pk=request.user.company_id)
+
+
+def may_manage(request, company_id):
+    return request.user.is_superuser or bool(company_id and company_id == request.user.company_id and request.user.manages)
+
+
+def acting_for(request, company):
+    """The request as if its superuser were an owner of the company, for code shared with the portal. Never save this user."""
+    if not request.user.is_superuser:
+        return request
+    acting = copy.copy(request)
+    acting.user = copy.copy(request.user)
+    acting.user.company, acting.user.role = company, User.Role.OWNER
+    return acting
+
+
+def first_company(request):
+    """The company chosen in the address (?company=1), or the only one there is."""
+    rows = companies(request)
+    asked = request.GET.get("company", "")
+    found = list(rows.filter(pk=asked) if asked.isdigit() else rows[:2])
+    return found[0] if len(found) == 1 else None
+
+
+class PersonChoices(forms.ModelMultipleChoiceField):
+    """People with the name of their company."""
+
+    def label_from_instance(self, user):
+        return f"{user.company.name}: {user.name}"
 
 
 def tasks():
@@ -45,10 +82,17 @@ def dashboard(request, context):
         states = list(g.parts.filter(removed=False).values_list("status", flat=True))
         done = states.count("done")
         groups.append({"task": g, "done": done, "all": len(states), "part": round(done / max(1, len(states)) * 100), "blocked": states.count("blocked")})
-    staff = User.objects.filter(is_active=True)
+    staff = User.objects.filter(is_active=True, company__isnull=False)
+    late_ones = Q(due_at__lt=now)
+    by_company = {row["company"]: row for row in opened.order_by().values("company").annotate(open=Count("pk"), late=Count("pk", filter=late_ones))}
+    firms = [
+        {"company": c, "staff": c.staff_all, "open": by_company.get(c.pk, {}).get("open", 0), "late": by_company.get(c.pk, {}).get("late", 0)}
+        for c in companies(request).annotate(staff_all=Count("users", filter=Q(users__is_active=True))).order_by("name")[:12]
+    ]
     context.update(
-        no_company=not request.user.company_id,
+        firms=firms,
         numbers=[
+            {"label": "Companies", "n": Company.objects.count(), "hint": f"{Company.objects.filter(created_at__gte=now - timedelta(days=30)).count()} new in 30 days"},
             {"label": "Open tasks", "n": opened.count(), "hint": f"{opened.filter(due_at__lt=midnight + timedelta(days=1)).count()} due by tonight", "to": "?status__in=todo,doing,blocked"},
             {"label": "Late", "n": opened.filter(due_at__lt=now).count(), "hint": "past their time", "bad": True},
             {"label": "Blocked", "n": opened.filter(status=Task.Status.BLOCKED).count(), "hint": "need help to go on", "bad": True},
@@ -56,7 +100,7 @@ def dashboard(request, context):
             {"label": "Staff", "n": staff.count(), "hint": f"{staff.filter(last_seen__gte=now - timedelta(minutes=15)).count()} seen in the last 15 min"},
         ],
         days=days, desks=desks, groups=groups,
-        events=Event.objects.filter(task__private=False).select_related("actor", "task").order_by("-id")[:8],
+        events=Event.objects.filter(task__private=False).select_related("actor", "task__company").order_by("-id")[:8],
         waiting=Invitation.objects.filter(accepted_at=None, expires_at__gt=now).count(),
         checks=[
             {"label": "Email sending", "on": mail.ready(), "hint": "Without it, invitation links are passed on by hand."},

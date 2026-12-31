@@ -15,7 +15,7 @@ button.bg-primary-600:hover, a.bg-primary-600:hover { background: #2457d6 !impor
 .sm-card { background: var(--sm-card); border: 1px solid var(--sm-line); border-radius: 26px; padding: 20px 22px; min-width: 0; }
 .sm-card h2 { font-size: 17px; font-weight: 600; margin-bottom: 12px; }
 .sm-page small { color: var(--sm-soft); font-size: 13px; }
-.sm-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+.sm-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
 .sm-numbers .sm-card { display: grid; }
 .sm-numbers span { font-weight: 600; color: var(--sm-soft); }
 .sm-numbers b { font-size: 44px; line-height: 1.2; font-weight: 500; letter-spacing: -0.05em; }

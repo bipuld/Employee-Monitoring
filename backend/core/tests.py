@@ -92,11 +92,10 @@ class Accounts(APITestCase):
     def test_createsuperuser_asks_for_username_email_password(self):
         from django.core.management import call_command
 
-        Company.objects.exclude(pk=self.company.pk).delete()
         with patch.dict("os.environ", {"DJANGO_SUPERUSER_PASSWORD": PASSWORD}):
             call_command("createsuperuser", interactive=False, username="Admin", email="admin@example.com", verbosity=0)
         admin = User.objects.get(username="admin")
-        self.assertEqual((admin.company, admin.role, self.login("admin")), (self.company, "owner", 200))
+        self.assertEqual((admin.company, self.login("admin"), self.login("admin", "wrong")), (None, 403, 401))  # it runs the system from /admin/
         self.assertTrue(self.client.login(username="admin", password=PASSWORD))
 
     def test_a_company_has_its_own_profile_and_logo(self):

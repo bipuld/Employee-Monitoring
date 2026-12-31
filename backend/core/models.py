@@ -68,10 +68,7 @@ class UserManager(BaseUserManager):
         return user
 
     def create_superuser(self, username, email=None, password=None, **extra):
-        # If there is exactly one company, attach the superuser so the login also works in the portal.
-        companies = list(Company.objects.all()[:2])
-        if len(companies) == 1 and not extra.get("company"):
-            extra = {"company": companies[0], "role": Role.OWNER, **extra}
+        # Superusers run the whole system from /admin/, so they belong to no company.
         # Only someone with access to the server can run this, so the address needs no code.
         extra = {"name": username, "email_verified": bool(email), **extra}
         return self.create_user(password=password, username=username, email=email, is_staff=True, is_superuser=True, **extra)

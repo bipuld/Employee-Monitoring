@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from core import accounts
-from core.models import User
+from core.models import Company, User
 
 REFUSED = b'{"code": "unauthorized", "message": "Key not found, ask help@example.com"}'
 
@@ -41,10 +41,11 @@ class WhyNoEmail(TestCase):
             self.assertIn("ticket", answer.json())
 
     def test_an_owner_signs_in_with_the_username_or_the_email(self):
+        User.objects.filter(pk=self.boss.pk).update(is_superuser=False, is_staff=False, role="owner", company=Company.objects.create(name="Office"))
         for typed in ("Boss", "boss", "Boss@example.com"):
             r = self.client.post("/api/auth/login/", {"username": typed, "password": "a-long-pass-1"}, content_type="application/json")
             self.assertEqual(r.status_code, 200, typed)
-        User.objects.create_user(username="tek", email="tek@example.com", name="Tek", password="a-long-pass-2")
+        User.objects.create_user(username="tek", email="tek@example.com", name="Tek", company=Company.objects.get(), password="a-long-pass-2")
         for typed, status in (("tek@example.com", 200), ("tek", 401)):
             r = self.client.post("/api/auth/login/", {"username": typed, "password": "a-long-pass-2"}, content_type="application/json")
             self.assertEqual(r.status_code, status, typed)

@@ -60,14 +60,15 @@ GitHub builds the app after every change. Open **Releases** of this repository o
   python manage.py createsuperuser
   ```
 
-  When exactly one company exists, the administrator also becomes an owner of it.
+  This account runs the whole system from `/admin/`, over all companies. It belongs to none of them, so it does not open the portal or the app.
 - **Example data:** `python manage.py seed` fills an empty database with a demo company and prints its sign-ins. It only runs with `DEBUG=1`.
 
 ## Who signs in how
 
 | Who | Signs in with |
 | --- | --- |
-| Owner and administrator | username or email, and password |
+| System administrator (`/admin/`) | username or email, and password |
+| Owner | username or email, and password |
 | Everyone else | email and password |
 
 Staff cannot register themselves. The owner invites them by email, and the invitation carries their role.

@@ -49,7 +49,10 @@ class LoginSerializer(TokenObtainPairSerializer):
         typed = attrs[self.username_field]
         if accounts.is_locked(accounts.find(typed), typed):
             raise Throttled(detail="Too many wrong passwords.")
-        return {**super().validate(attrs), "user": UserSerializer(self.user).data}
+        tokens = super().validate(attrs)
+        if not self.user.company_id:
+            raise PermissionDenied("This account runs the system and belongs to no company. Sign in at /admin/.")
+        return {**tokens, "user": UserSerializer(self.user).data}
 
 
 class LoginView(TokenObtainPairView):
@@ -138,6 +141,8 @@ class ResetView(APIView):
             if user is None:
                 raise ValidationError({"code": ["This code is wrong or too old."]})
         accounts.set_password(user, password)
+        if not user.company_id:
+            raise PermissionDenied("Your password is changed. This account runs the system, so sign in at /admin/.")
         return signed_in(user)
 
 

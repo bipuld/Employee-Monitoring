@@ -338,6 +338,9 @@ UNFOLD = {
         "show_all_applications": False,
         "navigation": [
             {"items": [_go("Dashboard", "dashboard", "index"), {"title": "Open the portal", "icon": "open_in_new", "link": "/"}]},
+            {"title": "Companies", "separator": True, "items": [
+                _go("All companies", "apartment", "core_company_changelist"), _go("Add a company", "domain_add", "core_company_add"),
+            ]},
             {"title": "Work", "separator": True, "items": [
                 _go("Tasks", "task_alt", "work_task_changelist", "late"), _go("Send a task", "send", "work_task_add"), _go("Activity", "history", "work_event_changelist"),
             ]},
@@ -348,7 +351,7 @@ UNFOLD = {
                 _go("Staff", "group", "core_user_changelist"), _go("Invitations", "person_add", "core_invitation_changelist"), _go("Mailboxes", "mail", "inbox_mailaccount_changelist"), _go("Calls", "call", "core_call_changelist"),
             ]},
             {"title": "System", "separator": True, "items": [
-                _go("Company", "apartment", "core_company_changelist"), _go("Admin history", "policy", "admin_logentry_changelist"),
+                _go("Admin history", "policy", "admin_logentry_changelist"),
             ]},
         ],
     },

@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib import admin
+from core.panel import companies, first_company, may_manage
 from unfold.admin import ModelAdmin
 from unfold.decorators import display
 from unfold.widgets import UnfoldAdminSelectWidget
@@ -16,16 +17,20 @@ class EntryAdmin(ModelAdmin):
     list_filter = ["kind", "yearly", "company"]
     search_fields = ["title"]
     date_hierarchy = "date"
-    fields = ["title", "kind", ("date", "days", "time"), "yearly", "remind", "notes"]
+    fields = ["company", "title", "kind", ("date", "days", "time"), "yearly", "remind", "notes"]
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(everyone=True).select_related("company", "created_by")
 
     def get_changeform_initial_data(self, request):
-        return {"remind": [0, 1]}
+        company = first_company(request)
+        return {"remind": [0, 1], "company": company and company.pk}
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["company"] if obj else []
 
     def has_add_permission(self, request):
-        return bool(request.user.company_id) and super().has_add_permission(request)
+        return may_manage(request, request.user.company_id) and super().has_add_permission(request)
 
     @display(description="Nepali date", ordering="date")
     def nepali(self, entry):
@@ -34,7 +39,7 @@ class EntryAdmin(ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         if not change:
-            obj.company, obj.created_by, obj.everyone = request.user.company, request.user, True
+            obj.created_by, obj.everyone = request.user, True
         super().save_model(request, obj, form, change)
         if not change:
             from django.utils import timezone
@@ -44,6 +49,8 @@ class EntryAdmin(ModelAdmin):
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "company":
+            field.queryset = companies(request).order_by("name")
         if db_field.name == "remind":
             field.help_text = "Days before, in square brackets. [0, 1]: on the day and the day before."
         return field
@@ -75,7 +82,8 @@ class MovedAdmin(ModelAdmin):
     list_filter = ["company", "year"]
 
     def get_changeform_initial_data(self, request):
-        return {"company": request.user.company_id, "year": max(festivals.LISTED)}
+        company = first_company(request)
+        return {"company": company and company.pk, "year": max(festivals.LISTED)}
 
     @display(description="Festival", ordering="key")
     def festival(self, moved):

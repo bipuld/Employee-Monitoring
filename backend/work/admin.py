@@ -8,8 +8,8 @@ from unfold.contrib.filters.admin import RangeDateTimeFilter
 from unfold.decorators import display
 from unfold.widgets import UnfoldAdminRadioSelectWidget, UnfoldAdminSelectMultipleWidget, UnfoldAdminSelectWidget, UnfoldAdminTextareaWidget
 
-from core.models import DESKS, User
-from core.panel import ReadOnly, as_csv
+from core.models import DESKS, Company, User
+from core.panel import PersonChoices, ReadOnly, acting_for, as_csv, companies, first_company, may_manage
 
 from . import services
 from .models import Comment, Event, Step, Task
@@ -20,8 +20,9 @@ S = Task.Status
 
 class TaskForm(forms.ModelForm):
     request = None
+    company = forms.ModelChoiceField(Company.objects.none(), widget=UnfoldAdminSelectWidget)
     send_to = forms.ChoiceField(label="Who does it", choices=[("everyone", "All staff"), ("people", "One person or a group"), ("desk", "A desk")], widget=UnfoldAdminRadioSelectWidget, initial="everyone")
-    people = forms.ModelMultipleChoiceField(User.objects.none(), required=False, widget=UnfoldAdminSelectMultipleWidget(attrs={"size": 9}), help_text="Hold Ctrl to choose several. With two or more, each has a part of their own.")
+    people = PersonChoices(User.objects.none(), required=False, widget=UnfoldAdminSelectMultipleWidget(attrs={"size": 9}), help_text="Hold Ctrl to choose several. With two or more, each has a part of their own.")
     desk = forms.ChoiceField(required=False, choices=[("", "Choose a desk"), *((d.value, d.label) for d in DESKS)], widget=UnfoldAdminSelectWidget, help_text="Everyone at the desk sees it. The first one to take it does it.")
     checklist = forms.CharField(label="Steps", required=False, widget=UnfoldAdminTextareaWidget(attrs={"rows": 4}), help_text="One on each line.")
 
@@ -32,8 +33,16 @@ class TaskForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         task = self.instance
-        company = task.company_id or self.request.user.company_id
-        self.fields["people"].queryset = User.objects.filter(company=company, is_active=True).order_by("name")
+        allowed = companies(self.request).order_by("name")
+        if task.pk:
+            allowed = allowed.filter(pk=task.company_id)
+            self.fields.pop("company", None)
+        else:
+            self.fields["company"].queryset = allowed
+            chosen = self.data.get("company", "") if self.is_bound else self.initial.get("company")
+            if str(chosen or "").isdigit():
+                allowed = allowed.filter(pk=chosen)
+        self.fields["people"].queryset = User.objects.filter(company__in=allowed, is_active=True).select_related("company").order_by("company__name", "name")
         if task.pk:
             del self.fields["checklist"]
             self.initial["send_to"] = "everyone" if task.everyone else "desk" if task.desk else "people"
@@ -65,15 +74,16 @@ class TaskForm(forms.ModelForm):
             return data
         if not task.pk:
             body["steps"] = [line.strip()[:200] for line in data.get("checklist", "").splitlines() if line.strip()][:50]
+        self.acting = acting_for(self.request, task.company if task.pk else data["company"])
         shape = TaskSerializer if task.pk else NewTaskSerializer
-        check = shape(task if task.pk else None, data=body, partial=bool(task.pk), context={"request": self.request})
+        check = shape(task if task.pk else None, data=body, partial=bool(task.pk), context={"request": self.acting})
         if check.is_valid():
             self.checked = check.validated_data
         else:
             for field, problems in check.errors.items():
                 self.add_error(field if field in self.fields else "people" if field == "assignee" else None, [str(p) for p in problems])
-        if to == "everyone" and not task.pk and not services.all_staff(self.request.user.company, self.request.user):
-            self.add_error("send_to", "There is nobody else in the team yet.")
+        if to == "everyone" and not task.pk and not services.all_staff(data["company"], self.request.user):
+            self.add_error("send_to", "This company has no other staff yet.")
         return data
 
 
@@ -125,16 +135,16 @@ class LateFilter(admin.SimpleListFilter):
 @admin.register(Task)
 class TaskAdmin(ModelAdmin):
     form = TaskForm
-    list_display = ["title", "state", "urgency", "who", "due", "maker"]
-    list_filter = ["status", "priority", "desk", LateFilter, "group", ("due_at", RangeDateTimeFilter), ("assignee", admin.RelatedOnlyFieldListFilter)]
+    list_display = ["title", "company", "state", "urgency", "who", "due", "maker"]
+    list_filter = ["company", "status", "priority", "desk", LateFilter, "group", ("due_at", RangeDateTimeFilter), ("assignee", admin.RelatedOnlyFieldListFilter)]
     list_filter_submit = True
-    list_select_related = ["assignee", "created_by"]
-    search_fields = ["title", "notes"]
+    list_select_related = ["company", "assignee", "created_by"]
+    search_fields = ["title", "notes", "company__name"]
     date_hierarchy = "due_at"
     list_per_page = 50
     actions = ["finish", "cancel", "bring_back", "export"]
     fieldsets = [
-        (None, {"fields": ["title", "notes"]}),
+        (None, {"fields": ["company", "title", "notes"]}),
         ("Who does it", {"fields": ["send_to", "people", "desk"]}),
         ("When", {"fields": [("due_at", "alarm_before"), ("repeat", "priority")]}),
     ]
@@ -146,11 +156,17 @@ class TaskAdmin(ModelAdmin):
         return super().get_queryset(request).filter(private=False, part_of=None)
 
     def has_add_permission(self, request):
-        return bool(request.user.company_id) and request.user.manages and super().has_add_permission(request)
+        return may_manage(request, request.user.company_id) and super().has_add_permission(request)
 
     def has_change_permission(self, request, obj=None):
-        same = obj is None or obj.company_id == request.user.company_id
-        return same and request.user.manages and super().has_change_permission(request, obj)
+        return may_manage(request, obj.company_id if obj else request.user.company_id) and super().has_change_permission(request, obj)
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["company"] if obj else []
+
+    def get_changeform_initial_data(self, request):
+        company = first_company(request)
+        return {**super().get_changeform_initial_data(request), "company": company and company.pk}
 
     def view_on_site(self, task):
         return f"/?task={task.pk}"
@@ -207,7 +223,7 @@ class TaskAdmin(ModelAdmin):
                 if form.has_changed():
                     services.edit(self._locked(obj.pk), form.checked, request.user)
             else:
-                obj.pk = services.create(request.user, form.checked).pk
+                obj.pk = services.create(form.acting.user, form.checked).pk
         obj.refresh_from_db()
         obj._state.adding = False
 
@@ -221,7 +237,7 @@ class TaskAdmin(ModelAdmin):
 
     def _each(self, request, rows, fits, change, word):
         done, me = 0, request.user
-        pks = list(rows.filter(company=me.company_id).values_list("pk", flat=True))
+        pks = list(rows.filter(company__in=companies(request)).values_list("pk", flat=True))
         with transaction.atomic():
             for pk in pks:
                 task = self._locked(pk)
@@ -251,8 +267,8 @@ class TaskAdmin(ModelAdmin):
 
     @admin.action(description="Save as a table (CSV)", permissions=["view"])
     def export(self, request, rows):
-        return as_csv("tasks", ["Task", "State", "Priority", "Does it", "Due", "Made by", "Notes"], (
-            [t.title, t.get_status_display(), t.get_priority_display(), self.who(t), self.due(t), self.maker(t), t.notes] for t in rows.select_related("assignee", "created_by")
+        return as_csv("tasks", ["Company", "Task", "State", "Priority", "Does it", "Due", "Made by", "Notes"], (
+            [t.company.name, t.title, t.get_status_display(), t.get_priority_display(), self.who(t), self.due(t), self.maker(t), t.notes] for t in rows.select_related("company", "assignee", "created_by")
         ))
 
 
@@ -260,14 +276,18 @@ class TaskAdmin(ModelAdmin):
 class EventAdmin(ReadOnly, ModelAdmin):
     """History of all non-private tasks."""
 
-    list_display = ["at", "actor", "told", "task"]
-    list_filter = [("at", RangeDateTimeFilter), ("actor", admin.RelatedOnlyFieldListFilter), "what"]
+    list_display = ["at", "company", "actor", "told", "task"]
+    list_filter = ["task__company", ("at", RangeDateTimeFilter), ("actor", admin.RelatedOnlyFieldListFilter), "what"]
     list_filter_submit = True
-    list_select_related = ["actor", "task"]
+    list_select_related = ["actor", "task__company"]
     search_fields = ["task__title", "actor__name"]
     ordering = ["-id"]
-    fields = ["at", "actor", "told", "task"]
+    fields = ["at", "company", "actor", "told", "task"]
     readonly_fields = fields
+
+    @display(description="Company", ordering="task__company__name")
+    def company(self, event):
+        return event.task.company
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(task__private=False)

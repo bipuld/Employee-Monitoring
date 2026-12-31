@@ -1,4 +1,8 @@
-"""Admin site. Private messages and emails are intentionally not registered."""
+"""Admin site for whoever runs the system, over all companies.
+
+Private messages, private tasks and emails are intentionally not shown."""
+import base64
+import secrets
 from datetime import timedelta
 
 from django import forms
@@ -6,21 +10,25 @@ from django.contrib import admin, messages
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import Count, Prefetch, Q
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 from rest_framework.exceptions import ValidationError as ApiError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
-from unfold.admin import ModelAdmin
+from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.filters.admin import RangeDateTimeFilter
 from unfold.decorators import action, display
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
-from unfold.widgets import UnfoldAdminEmailInputWidget, UnfoldAdminSelectWidget, UnfoldAdminTextInputWidget
+from unfold.widgets import UnfoldAdminEmailInputWidget, UnfoldAdminFileFieldWidget, UnfoldAdminSelectWidget, UnfoldAdminTextInputWidget, UnfoldBooleanWidget
 
 from . import mail
 from .invites import InvitationSerializer, post_invitation, waiting
-from .models import Call, Company, Invitation, User
-from .panel import ReadOnly, as_csv
-from .serializers import CompanySerializer
+from .models import Call, Company, CompanyLogo, Invitation, User
+from .panel import ReadOnly, acting_for, as_csv, companies, first_company, may_manage
+from .serializers import CompanySerializer, picture
+from .views import company_changed
 
 admin.site.unregister(Group)
 for model in (BlacklistedToken, OutstandingToken):
@@ -36,7 +44,34 @@ def ends_ownership(user, role, active):
     return owners.filter(pk=user.pk).exists() and not owners.exclude(pk=user.pk).exists()
 
 
+class WholeDelete:
+    """Superusers can delete one record with everything that belongs to it. The next page lists it all first."""
+
+    def get_deleted_objects(self, objs, request):
+        found, counts, missing, protected = super().get_deleted_objects(objs, request)
+        return found, counts, set() if request.user.is_superuser else missing, protected
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)  # one at a time
+        return actions
+
+
 class CompanyForm(forms.ModelForm):
+    new_logo = forms.FileField(label="Logo", required=False, widget=UnfoldAdminFileFieldWidget, help_text="PNG, JPEG or WebP, at most 1 MB. Empty: the logo stays as it is.")
+    no_logo = forms.BooleanField(label="Remove the logo", required=False, widget=UnfoldBooleanWidget)
+
+    def clean_new_logo(self):
+        file = self.cleaned_data.get("new_logo")
+        if not file:
+            return None
+        if file.size > 1024 * 1024:
+            raise forms.ValidationError("At most 1 MB.")
+        try:
+            return picture(base64.b64encode(file.read()).decode())
+        except ApiError as e:
+            raise forms.ValidationError([str(p) for p in e.detail["logo"]]) from e
+
     class Meta:
         model, fields = Company, ["name", "phone", "country", "time_zone", "email_domain", "mail_provider", "about", "accent", "website", "email", "address", "city", "latitude", "longitude"]
 
@@ -52,30 +87,76 @@ class CompanyForm(forms.ModelForm):
         return data
 
 
+class PeopleInline(ReadOnly, TabularInline):
+    model, extra, tab, show_change_link = User, 0, True, True
+    fields = readonly_fields = ["name", "username", "email", "role", "is_active", "last_seen"]
+    verbose_name_plural = "people"
+
+
 @admin.register(Company)
-class CompanyAdmin(ModelAdmin):
-    form = CompanyForm
-    list_display = ["name", "phone", "country", "email_domain", "mail_provider", "staff"]
-    search_fields = ["name"]
+class CompanyAdmin(WholeDelete, ModelAdmin):
+    form, inlines = CompanyForm, [PeopleInline]
+    list_display = ["name", "owners", "staff", "phone", "country", "email_domain", "created_at"]
+    list_filter = ["country", ("created_at", RangeDateTimeFilter)]
+    list_filter_submit = True
+    search_fields = ["name", "phone", "email", "email_domain", "users__name", "users__email"]
+    readonly_fields = ["manage", "created_at"]
     fieldsets = [
-        (None, {"fields": [("name", "phone"), ("about", "accent"), ("website", "email"), "address", ("country", "time_zone")]}),
+        ("Manage", {"fields": ["manage"]}),
+        (None, {"fields": [("name", "phone"), ("about", "accent"), ("website", "email"), "address", ("country", "time_zone"), ("new_logo", "no_logo")]}),
         ("Office place", {"fields": ["city", ("latitude", "longitude")], "description": "For the weather and the calendar."}),
         ("Company email", {"fields": [("email_domain", "mail_provider")], "description": "Everyone with an address at this domain can open their own mailbox in the app. Another domain disconnects the old mailboxes."}),
     ]
 
     def get_queryset(self, request):
-        return super().get_queryset(request).annotate(staff_all=Count("users", filter=Q(users__is_active=True)))
+        rows = super().get_queryset(request).prefetch_related(Prefetch("users", User.objects.filter(role=User.Role.OWNER, is_active=True), "active_owners"))
+        return rows.annotate(staff_all=Count("users", filter=Q(users__is_active=True), distinct=True))
+
+    def get_fieldsets(self, request, obj=None):
+        return self.fieldsets if obj else self.fieldsets[1:]
+
+    def get_inlines(self, request, obj):
+        return self.inlines if obj else []
+
+    def has_delete_permission(self, request, obj=None):
+        """Not the company of the administrator, whose account would go with it."""
+        return request.user.is_superuser and not (obj and obj.pk == request.user.company_id)
+
+    @display(description="Owner")
+    def owners(self, company):
+        return ", ".join(u.name for u in company.active_owners) or "No owner yet"
+
+    @display(description="Go to")
+    def manage(self, company):
+        """Links to everything of this company."""
+        links = [
+            ("People", "core_user_changelist", "company__id__exact"), ("Tasks", "work_task_changelist", "company__id__exact"),
+            ("Invitations", "core_invitation_changelist", "company__id__exact"), ("Events", "days_entry_changelist", "company__id__exact"),
+            ("Activity", "work_event_changelist", "task__company__id__exact"), ("Calls", "core_call_changelist", "caller__company__id__exact"),
+            ("Invite someone", "core_invitation_add", "company"), ("Send a task", "work_task_add", "company"), ("Add an event", "days_entry_add", "company"),
+        ]
+        return format_html_join(" \u00b7 ", '<a class="text-primary-600 dark:text-primary-500" href="{}?{}={}">{}</a>', ((reverse(f"admin:{page}"), key, company.pk, label) for label, page, key in links))
 
     @display(description="Staff", ordering="staff_all")
     def staff(self, company):
         return company.staff_all
 
     def save_model(self, request, obj, form, change):
-        super().save_model(request, obj, form, change)
-        if not change and not request.user.company_id:
-            request.user.company, request.user.role = obj, User.Role.OWNER
-            request.user.save(update_fields=["company", "role"])
-            messages.info(request, "You are now the owner of this company. The same sign-in opens the portal.")
+        logo = form.cleaned_data.get("new_logo")
+        with transaction.atomic():
+            if logo:
+                obj.logo = secrets.token_hex(16)
+            elif form.cleaned_data.get("no_logo"):
+                obj.logo = ""
+            super().save_model(request, obj, form, change)
+            if logo:
+                CompanyLogo.objects.update_or_create(company=obj, defaults={"content_type": logo[0], "data": logo[1]})
+            elif not obj.logo:
+                CompanyLogo.objects.filter(company=obj).delete()
+        if change:
+            company_changed(obj)
+        else:
+            messages.info(request, format_html('This company has no owner yet. <a href="{}?company={}&role=owner">Invite the owner</a>', reverse("admin:core_invitation_add"), obj.pk))
 
 
 class StaffForm(UserChangeForm):
@@ -108,19 +189,19 @@ class OnlineFilter(admin.SimpleListFilter):
 
 
 @admin.register(User)
-class UserAdmin(BaseUserAdmin, ModelAdmin):
+class UserAdmin(WholeDelete, BaseUserAdmin, ModelAdmin):
     form, add_form, change_password_form = StaffForm, UserCreationForm, AdminPasswordChangeForm
-    list_display = ["person", "signs_in_with", "job", "open_tasks", "late_tasks", "done_week", "account", "last_seen"]
-    list_filter = ["role", "is_active", OnlineFilter, "is_staff", "company"]
+    list_display = ["person", "company", "signs_in_with", "job", "open_tasks", "late_tasks", "done_week", "account", "last_seen"]
+    list_filter = ["company", "role", "is_active", OnlineFilter, "is_staff"]
     list_filter_submit = True
-    search_fields = ["name", "username", "phone", "email"]
+    search_fields = ["name", "username", "phone", "email", "company__name"]
     ordering = ["name"]
     readonly_fields = ["last_login", "date_joined", "last_seen"]
     actions = ["open_accounts", "close_accounts", "sign_out", "test_email", "export"]
     fieldsets = [
         (None, {"fields": [("name", "phone"), ("username", "email"), "email_verified", "password"], "description": "Owners and administrators sign in with the username or the email, everyone else with the email."}),
         ("Work", {"fields": [("role", "company"), ("about", "language")]}),
-        ("Access", {"fields": ["is_active", "is_staff", "is_superuser"], "description": "Active: may sign in to the portal and the app. Staff status and superuser status: may also open this control panel."}),
+        ("Access", {"fields": ["is_active", "is_staff", "is_superuser"], "description": "Active: may sign in. Staff status and superuser status together: runs the whole system from this control panel, over all companies. Leave the company empty for such an account."}),
         ("Dates", {"fields": [("last_login", "date_joined", "last_seen")]}),
     ]
     add_fieldsets = [(None, {"classes": ["wide"], "fields": ["name", "username", "email", "phone", "role", "company", "password1", "password2"]})]
@@ -134,19 +215,27 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         )
 
     def get_changeform_initial_data(self, request):
-        return {"company": request.user.company_id, **super().get_changeform_initial_data(request)}
+        company = first_company(request)
+        return {"company": company and company.pk, **super().get_changeform_initial_data(request)}
 
     def has_delete_permission(self, request, obj=None):
-        """Deactivate instead of delete, to keep the history. Group tasks are released."""
-        return False
+        """Closing an account keeps the history, so that is the usual way. Superusers can delete one for good."""
+        return request.user.is_superuser and not (obj and (obj == request.user or ends_ownership(obj, obj.role, False)))
+
+    def delete_model(self, request, obj):
+        with transaction.atomic():
+            if obj.is_active:
+                obj.is_active = False
+                obj.save(update_fields=["is_active"])  # releases their group tasks and mailbox
+            super().delete_model(request, obj)
 
     @display(description="Name", header=True, ordering="name")
     def person(self, user):
         return user.name, user.email or "No email", "".join(w[0] for w in user.name.split()[:2]).upper()
 
-    @display(description="Role", ordering="role", label={"owner": "warning", "it_manager": "info"})
+    @display(description="Role", ordering="role", label={"system": "danger", "owner": "warning", "it_manager": "info"})
     def job(self, user):
-        return user.role, user.get_role_display()
+        return ("system", "System admin") if user.is_superuser and not user.company_id else (user.role, user.get_role_display())
 
     @display(description="Open", ordering="n_open")
     def open_tasks(self, user):
@@ -217,21 +306,26 @@ class InviteForm(forms.ModelForm):
     request = None
 
     class Meta:
-        model, fields = Invitation, ["name", "email", "phone", "role", "language"]
-        widgets = {"name": UnfoldAdminTextInputWidget, "email": UnfoldAdminEmailInputWidget, "phone": UnfoldAdminTextInputWidget, "role": UnfoldAdminSelectWidget, "language": UnfoldAdminSelectWidget}
+        model, fields = Invitation, ["company", "name", "email", "phone", "role", "language"]
+        widgets = {"company": UnfoldAdminSelectWidget, "name": UnfoldAdminTextInputWidget, "email": UnfoldAdminEmailInputWidget, "phone": UnfoldAdminTextInputWidget, "role": UnfoldAdminSelectWidget, "language": UnfoldAdminSelectWidget}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["company"].queryset = companies(self.request).order_by("name")
 
     def clean(self):
         data = super().clean()
         if self.errors:
             return data
-        check = InvitationSerializer(data=data, context={"request": self.request})
+        company = data["company"]
+        check = InvitationSerializer(data={k: v for k, v in data.items() if k != "company"}, context={"request": acting_for(self.request, company)})
         try:
             check.is_valid(raise_exception=True)
         except ApiError as e:
             for field, problems in e.detail.items():
                 self.add_error(field if field in self.fields else None, [str(p) for p in problems])
             return data
-        if waiting(self.request.user.company).filter(email=check.validated_data["email"]).exists():
+        if waiting(company).filter(email=check.validated_data["email"]).exists():
             self.add_error("email", "This person is invited already. Send it again from the list.")
         return {**data, **check.validated_data}
 
@@ -239,15 +333,20 @@ class InviteForm(forms.ModelForm):
 @admin.register(Invitation)
 class InvitationAdmin(ModelAdmin):
     form = InviteForm
-    list_display = ["name", "email", "role", "sent_at", "state"]
-    list_filter = ["role", ("sent_at", RangeDateTimeFilter)]
+    list_display = ["name", "company", "email", "role", "sent_at", "state"]
+    list_select_related = ["company"]
+    list_filter = ["company", "role", ("sent_at", RangeDateTimeFilter)]
     list_filter_submit = True
-    search_fields = ["name", "email"]
+    search_fields = ["name", "email", "company__name"]
     actions = ["send_again"]
 
     def has_add_permission(self, request):
-        """Whoever invites decides about roles in the portal too: the owner about all, the IT manager about staff."""
-        return bool(request.user.company_id) and request.user.manages and super().has_add_permission(request)
+        """Superusers invite for every company. Others as in the portal: the owner all roles, the IT manager staff."""
+        return may_manage(request, request.user.company_id) and super().has_add_permission(request)
+
+    def get_changeform_initial_data(self, request):
+        company = first_company(request)
+        return {**super().get_changeform_initial_data(request), "company": company and company.pk}
 
     def has_change_permission(self, request, obj=None):
         return False
@@ -264,19 +363,19 @@ class InvitationAdmin(ModelAdmin):
         return ("sent", "Email sent") if i.delivered else ("link", "Email not sent")
 
     def _post(self, request, invitation):
-        if link := post_invitation(invitation, request):
+        if link := post_invitation(invitation, acting_for(request, invitation.company)):
             messages.warning(request, f"Email is not set up, so pass this link on to {invitation.name} yourself. It works for 72 hours: {link}")
         else:
             messages.success(request, f"The invitation for {invitation.name} is on its way to {invitation.email}.")
 
     def save_model(self, request, obj, form, change):
-        obj.company, obj.invited_by = request.user.company, request.user
+        obj.invited_by = request.user
         self._post(request, obj)
 
     @admin.action(description="Send again, with a new link", permissions=["add"])
     def send_again(self, request, rows):
-        for invitation in rows.filter(accepted_at=None, company=request.user.company):
-            if request.user.may_manage(invitation.role):
+        for invitation in rows.filter(accepted_at=None, company__in=companies(request)).select_related("company"):
+            if acting_for(request, invitation.company).user.may_manage(invitation.role):
                 self._post(request, invitation)
 
 
@@ -284,11 +383,15 @@ class InvitationAdmin(ModelAdmin):
 class CallAdmin(ReadOnly, ModelAdmin):
     """Call log: participants and times only. Media is never stored."""
 
-    list_display = ["created_at", "caller", "kind", "answered_by", "result", "length"]
-    list_filter = ["state", "video", ("created_at", RangeDateTimeFilter)]
+    list_display = ["created_at", "caller", "company", "kind", "answered_by", "result", "length"]
+    list_filter = ["caller__company", "state", "video", ("created_at", RangeDateTimeFilter)]
     list_filter_submit = True
-    list_select_related = ["caller", "answered_by"]
+    list_select_related = ["caller__company", "answered_by"]
     fields = ["created_at", "caller", "answered_by", "video", "state", "answered_at", "ended_at"]
+
+    @display(description="Company", ordering="caller__company__name")
+    def company(self, call):
+        return call.caller.company
 
     @display(description="Kind")
     def kind(self, call):

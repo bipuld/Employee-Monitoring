@@ -12,11 +12,16 @@ from .models import MailAccount
 class MailAccountAdmin(ReadOnly, ModelAdmin):
     """Connected mailboxes, status only. Passwords are never shown."""
 
-    list_display = ["user", "address", "state", "checked_at", "created_at"]
-    list_select_related = ["user"]
+    list_display = ["user", "company", "address", "state", "checked_at", "created_at"]
+    list_select_related = ["user__company"]
+    list_filter = ["user__company"]
     search_fields = ["user__name", "address"]
     fields = ["user", "address", "broken", "checked_at", "created_at"]
     actions = ["disconnect"]
+
+    @display(description="Company", ordering="user__company__name")
+    def company(self, account):
+        return account.user.company
 
     @display(description="State", label={"ok": "success", "broken": "danger"})
     def state(self, account):
