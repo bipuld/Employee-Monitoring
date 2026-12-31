@@ -3,20 +3,20 @@ import { useState } from 'react';
 
 import { fieldOf } from '@/components/Door';
 import { Body, Button, Field, Txt, Wrong } from '@/components/ui';
-import { account, open, problem, startSession, type Signed } from '@/lib/api';
+import { open, problem, startSession, type Signed } from '@/lib/api';
 
 export default function Forgot() {
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const ask = useMutation({ mutationFn: () => open('/api/auth/forgot/', { phone: account(phone) }) });
-  const go = useMutation({ mutationFn: () => open<Signed>('/api/auth/reset/', { phone: account(phone), code: code.trim(), password }), onSuccess: startSession });
+  const ask = useMutation({ mutationFn: () => open('/api/auth/forgot/', { username: phone.trim() }) });
+  const go = useMutation({ mutationFn: () => open<Signed>('/api/auth/reset/', { username: phone.trim(), code: code.trim(), password }), onSuccess: startSession });
   const e = (field: string) => fieldOf(go.error, field);
   if (!ask.isSuccess)
     return (
       <Body>
         <Txt tone="soft">We send a code to your email. If you linked an authenticator app, its code works too.</Txt>
-        <Field label="Phone number or email" value={phone} onChangeText={setPhone} autoCapitalize="none" autoComplete="username" />
+        <Field label="Username or email" value={phone} onChangeText={setPhone} autoCapitalize="none" autoComplete="username" />
         {ask.isError && <Wrong>{problem(ask.error)}</Wrong>}
         <Button kind="main" title="Continue" disabled={!phone} busy={ask.isPending} onPress={() => ask.mutate()} />
       </Body>

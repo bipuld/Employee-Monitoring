@@ -6,10 +6,11 @@ import { DESK_ICON, PRIORITY, REPEAT } from '@/components/Task';
 import { When } from '@/components/When';
 import { Body, Button, Card, Chip, Field, Icon, IconButton, Loading, Pick, Section, Select, SwitchRow, Txt, Who, Wrong } from '@/components/ui';
 import { ApiError, api, me, problem } from '@/lib/api';
+import { bsText } from '@/lib/bs';
 import { draftTask, useAddTask, useAi, useDesks, useEditTask, usePeople, useTask } from '@/lib/queries';
 import { handed, toast } from '@/lib/store';
 import { useColors } from '@/lib/theme';
-import { addDays, anyTime, at, dayName } from '@/lib/time';
+import { addDays, anyTime, at, dayName, isoDay } from '@/lib/time';
 import type { Repeat, TaskDetail, TaskInput } from '@/lib/types';
 
 const ALARMS = [[-1, 'No alarm'], [0, 'At the time'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [1440, '1 day before']] as const;
@@ -162,6 +163,7 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
           {day && <Chip label="No date" onPress={() => { setDay(null); setTimed(false); }} />}
         </View>
         <When day={day} timed={timed} onChange={(d, t) => { setDay(d); setTimed(t); }} />
+        {day && me()?.country === 'NP' && <Txt size={14} tone="soft">{bsText(isoDay(day), true)}</Txt>}
         <Wrong>{wrong('due_at')}</Wrong>
         <Select label="Alarm" value={timed ? alarm : -1} disabled={!timed} onChange={setAlarm} options={ALARMS.map(([value, label]) => ({ value: value as number, label }))} />
         {!timed && <Txt size={13.5} tone="soft">Set a time to get an alarm.</Txt>}

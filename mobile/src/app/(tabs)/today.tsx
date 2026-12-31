@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { TaskList, TaskRow, finished, hourOf } from '@/components/Task';
+import { DayCard } from '@/components/DayCard';
 import { Top } from '@/components/Top';
 import { Body, Empty, Icon, Loading, Section, Trouble, Txt, Wrong } from '@/components/ui';
 import { askToRing, mayRing } from '@/lib/alarms';
@@ -32,6 +33,7 @@ export default function Today() {
     <View style={{ flex: 1 }}>
       <Top title="Today" over={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <Body refresh={async () => { again('summary', 'alarms'); await refetch(); }}>
+        <DayCard now={now} />
         <Ahead now={now} done={done.length} all={open.length + done.length} />
         <MayRing />
         <QuickAdd />
@@ -52,22 +54,23 @@ export default function Today() {
 
 /** What rings next, and how far the day has come. */
 function Ahead({ now, done, all }: { now: Date; done: number; all: number }) {
+  const c = useColors();
   const next = useAlarms().data?.filter((t) => t.alarm === 'set' && t.alarm_at && +new Date(t.alarm_at) > +now).sort((a, b) => +new Date(a.alarm_at!) - +new Date(b.alarm_at!))[0];
   const at = next && new Date(next.alarm_at!);
   return (
-    <View style={{ backgroundColor: '#14171A', borderRadius: 26, padding: 20, gap: 16 }}>
+    <View style={{ backgroundColor: c.card, borderRadius: 26, padding: 20, gap: 16 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <View style={{ flex: 1 }}>
-          <Txt size={14} weight={600} color="#B7BFC7">{at ? `Next alarm${daysFromToday(at) ? `, ${dueText(next.alarm_at!).split(',')[0]}` : ''}` : 'Next alarm'}</Txt>
-          <Txt size={at ? 50 : 26} weight={800} color="#F5B301" style={{ fontVariant: ['tabular-nums'] }}>{at ? clock(at) : 'None set'}</Txt>
-          <Txt color="#FFFFFF" numberOfLines={2}>{next?.title ?? 'Give a task a time, and it rings here.'}</Txt>
+          <Txt size={14} weight={600} tone="soft">{at ? `Next alarm${daysFromToday(at) ? `, ${dueText(next.alarm_at!).split(',')[0]}` : ''}` : 'Next alarm'}</Txt>
+          <Txt size={at ? 50 : 26} weight={800} tone="sunLit" style={{ fontVariant: ['tabular-nums'] }}>{at ? clock(at) : 'None set'}</Txt>
+          <Txt numberOfLines={2}>{next?.title ?? 'Give a task a time, and it rings here.'}</Txt>
         </View>
-        <Icon name={at ? 'alarm' : 'alarm-off'} size={52} color="#F5B301" />
+        <Icon name={at ? 'alarm' : 'alarm-off'} size={52} color={c.sunLit} />
       </View>
       {all > 0 && (
         <View style={{ gap: 7 }} accessible accessibilityLabel={`${done} of ${all} done today`}>
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: '#343A41', overflow: 'hidden' }}><View style={{ width: `${(done / all) * 100}%`, height: 8, borderRadius: 4, backgroundColor: '#55C98F' }} /></View>
-          <Txt size={14} color="#B7BFC7">{`${done} of ${all} done today`}</Txt>
+          <View style={{ height: 8, borderRadius: 4, backgroundColor: c.line, overflow: 'hidden' }}><View style={{ width: `${(done / all) * 100}%`, height: 8, borderRadius: 4, backgroundColor: c.good }} /></View>
+          <Txt size={14} tone="soft">{`${done} of ${all} done today`}</Txt>
         </View>
       )}
     </View>

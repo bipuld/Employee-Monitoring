@@ -14,11 +14,12 @@ import { AlarmLayer } from '@/components/AlarmLayer';
 import { CallLayer } from '@/components/CallLayer';
 import { Toasts } from '@/components/Toasts';
 import { clearAlarms } from '@/lib/alarms';
-import { loadSession, useSession } from '@/lib/api';
+import { api, loadSession, setUser, useSession } from '@/lib/api';
 import { useLive } from '@/lib/live';
 import { listenForTaps, registerPush } from '@/lib/push';
 import { cache, forgetData, persister } from '@/lib/queries';
 import { loadLook, useColors } from '@/lib/theme';
+import type { User } from '@/lib/types';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -27,6 +28,7 @@ function SignedIn({ id }: { id: number }) {
   useLive(id);
   useEffect(() => {
     void registerPush();
+    void api<User>('/api/me/').then(setUser, () => undefined);
     return listenForTaps();
   }, [id]);
   return (
@@ -36,6 +38,9 @@ function SignedIn({ id }: { id: number }) {
     </>
   );
 }
+
+/** A page opened by its address still has the main screens behind it, so there is a way back. */
+export const unstable_settings = { anchor: '(tabs)' };
 
 export default function Root() {
   const c = useColors();
@@ -84,6 +89,8 @@ export default function Root() {
           <Stack.Screen name="mail/index" options={{ title: 'Mail' }} />
           <Stack.Screen name="mail/[uid]" options={{ title: '' }} />
           <Stack.Screen name="mail/write" options={{ title: 'New email', presentation: 'modal' }} />
+          <Stack.Screen name="calendar/index" options={{ title: 'Calendar' }} />
+          <Stack.Screen name="calendar/form" options={{ title: 'New event', presentation: 'modal' }} />
           <Stack.Screen name="team" options={{ title: 'Team' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         </Stack.Protected>

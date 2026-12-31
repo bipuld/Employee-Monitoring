@@ -90,7 +90,7 @@ function Bubble({ m, before, team, tick }: { m: ChatMessage; before?: ChatMessag
   const first = newDay || before?.sender !== m.sender;
   const own = m.reactions.find((r) => r.user === me()?.id)?.sign;
   const signs = [...new Set(m.reactions.map((r) => r.sign))];
-  const front = mine ? '#14171A' : c.ink;
+  const front = mine ? c.onSun : c.ink;
   return (
     <View style={{ gap: 4 }}>
       {newDay && <Txt size={13} weight={600} tone="soft" style={{ alignSelf: 'center', marginVertical: 12 }}>{dayName(at)}</Txt>}

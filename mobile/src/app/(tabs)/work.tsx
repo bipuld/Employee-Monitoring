@@ -44,9 +44,9 @@ function Desks() {
         {desks.map((d) => {
           const on = d.value === desk.value;
           return (
-            <Pressable key={d.value} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${d.label}, ${d.open} open`} onPress={() => setAsked(d.value)} style={{ flexGrow: 1, flexBasis: '30%', gap: 6, padding: 13, borderRadius: 18, borderWidth: 1, backgroundColor: on ? '#14171A' : c.card, borderColor: on && !c.dark ? '#14171A' : on ? c.sun : c.line }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Icon name={DESK_ICON[d.value] ?? 'inbox-outline'} size={24} color={on ? '#F5B301' : c.ink} /><Txt weight={800} size={18} color={on ? '#FFFFFF' : c.ink}>{String(d.open)}</Txt></View>
-              <Txt size={14} weight={600} color={on ? '#FFFFFF' : c.ink}>{d.label}</Txt>
+            <Pressable key={d.value} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${d.label}, ${d.open} open`} onPress={() => setAsked(d.value)} style={{ flexGrow: 1, flexBasis: '30%', gap: 6, padding: 13, borderRadius: 18, borderWidth: 1, backgroundColor: on ? c.sunSoft : c.card, borderColor: on ? c.sunLit : c.line }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Icon name={DESK_ICON[d.value] ?? 'inbox-outline'} size={24} color={on ? c.sunLit : c.ink} /><Txt weight={800} size={18} color={c.ink}>{String(d.open)}</Txt></View>
+              <Txt size={14} weight={600} color={c.ink}>{d.label}</Txt>
             </Pressable>
           );
         })}

@@ -15,7 +15,7 @@
     "android": {
       "package": "com.staffmanagement.system",
       "adaptiveIcon": {
-        "backgroundColor": "#14171A",
+        "backgroundColor": "#2F6BFF",
         "foregroundImage": "./assets/android-foreground.png",
         "monochromeImage": "./assets/android-mono.png"
       },
@@ -38,7 +38,7 @@
       ["expo-router", { "asyncRoutes": false }],
       "expo-secure-store",
       "expo-font",
-      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 150, "backgroundColor": "#14171A" }],
+      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 150, "backgroundColor": "#10141D" }],
       [
         "expo-image-picker",
         {
@@ -51,7 +51,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification.png",
-          "color": "#F5B301",
+          "color": "#2F6BFF",
           "defaultChannel": "tasks",
           "sounds": ["./assets/sounds/alarm.wav", "./assets/sounds/ring.wav", "./assets/sounds/notice.wav"]
         }

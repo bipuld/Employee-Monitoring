@@ -7,7 +7,7 @@ import { Body, Button, Field, Txt, Wrong } from '@/components/ui';
 import { account, open, problem, startSession, useSession, type Signed } from '@/lib/api';
 import { canChoose, chooseServer } from '@/lib/config';
 
-interface Invited { company: string; name: string; email: string; phone: string; role_name: string }
+interface Invited { company: string; role: string; name: string; email: string; phone: string; role_name: string }
 
 /** The person pastes the link from the email. It holds the address of the server and the key. */
 export default function Join() {
@@ -15,6 +15,7 @@ export default function Join() {
   const [link, setLink] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const token = link.trim().split('#')[1] ?? '';
   const look = useMutation({
@@ -25,7 +26,7 @@ export default function Join() {
     },
     onSuccess: (i) => { setName(i.name); setPhone(i.phone); },
   });
-  const go = useMutation({ mutationFn: () => open<Signed>('/api/auth/join/', { token, name, phone: account(phone), password }), onSuccess: async (r) => { await startSession(r); router.replace('/'); } });
+  const go = useMutation({ mutationFn: () => open<Signed>('/api/auth/join/', { token, name, phone: account(phone), password, ...(look.data?.role === 'owner' && { username: username.trim() }) }), onSuccess: async (r) => { await startSession(r); router.replace('/'); } });
   const e = (field: string) => fieldOf(go.error, field);
   if (user) return <Body><Txt>{`${user.name} is signed in on this phone. Sign out in Settings first.`}</Txt></Body>;
   if (!look.data)
@@ -42,9 +43,12 @@ export default function Join() {
       <Txt size={26} weight={800}>{`Join ${look.data.company}`}</Txt>
       <Txt tone="soft">{`You were invited as ${look.data.role_name} (${look.data.email}).`}</Txt>
       <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" error={e('name')} />
-      <Field label="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" hint="You sign in with it." error={e('phone')} />
+      {look.data.role === 'owner'
+        ? <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} autoComplete="username" maxLength={30} hint="Owners sign in with it." error={e('username')} />
+        : <Txt>{`You sign in with ${look.data.email}.`}</Txt>}
+      <Field label="Phone number, if you like" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" error={e('phone')} />
       <Field label="Choose a password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" error={e('password')} />
-      {go.isError && !['name', 'phone', 'password'].some(e) && <Wrong>{problem(go.error)}</Wrong>}
+      {go.isError && !['name', 'username', 'phone', 'password'].some(e) && <Wrong>{problem(go.error)}</Wrong>}
       <Button kind="main" title="Join the team" busy={go.isPending} onPress={() => go.mutate()} />
     </Body>
   );

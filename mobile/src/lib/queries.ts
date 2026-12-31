@@ -5,7 +5,7 @@ import { QueryClient, keepPreviousData, useInfiniteQuery, useMutation, useQuery 
 import { ApiError, api, post, problem } from './api';
 import { play } from './sounds';
 import { toast } from './store';
-import type { Dashboard, Desk, Draft, MailFull, MailHead, MailPage, MailState, Notice, Page, Person, Status, Summary, Task, TaskDetail, TaskInput } from './types';
+import type { Dashboard, Desk, Draft, MailFull, MailHead, MailPage, MailState, Month, Notice, Page, Person, Soon, Status, Summary, Task, TaskDetail, TaskInput, Weather } from './types';
 
 const DAY = 86400000;
 export const cache = new QueryClient({
@@ -26,6 +26,11 @@ export const useTasks = (ask: Ask) => {
   return useQuery({ queryKey: ['tasks', q], queryFn: () => api<Page<Task>>(`/api/tasks/?${q}`).then((r) => r.results), placeholderData: keepPreviousData });
 };
 export const useTask = (id: number) => useQuery({ queryKey: ['task', id], enabled: id > 0, queryFn: () => api<TaskDetail>(`/api/tasks/${id}/`) });
+export const calendarChanged = () => again('month', 'soon');
+export const useSoon = () => useQuery({ queryKey: ['soon'], refetchInterval: 600000, queryFn: () => api<Soon>('/api/calendar/soon/') });
+export const useMonth = (system: string, year: number, month: number) =>
+  useQuery({ queryKey: ['month', system, year, month], placeholderData: keepPreviousData, queryFn: () => api<Month>(`/api/calendar/?system=${system}&year=${year}&month=${month}`) });
+export const useWeather = () => useQuery({ queryKey: ['weather'], staleTime: 600000, refetchInterval: 900000, queryFn: () => api<Weather>('/api/weather/') });
 export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: () => api<Summary>('/api/summary/') });
 export const useDashboard = (on: boolean) => useQuery({ queryKey: ['dashboard'], enabled: on, queryFn: () => api<Dashboard>('/api/dashboard/') });
 export const useDesks = () => useQuery({ queryKey: ['desks'], queryFn: () => api<Desk[]>('/api/desks/') });

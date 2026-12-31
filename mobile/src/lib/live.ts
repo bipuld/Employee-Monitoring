@@ -7,7 +7,7 @@ import { checkRinging, onCall } from './calls';
 import { arrive, onReactions, onTicks, onTyping, patchChat, reading } from './chat';
 import { API_URL } from './config';
 import { showOnPhone } from './push';
-import { again, cache, tasksChanged } from './queries';
+import { again, cache, calendarChanged, tasksChanged } from './queries';
 import { play } from './sounds';
 import { setSocket, signal, toast, useLink } from './store';
 import type { Call, ChatMessage, Person, Reaction, User } from './types';
@@ -15,7 +15,7 @@ import type { Call, ChatMessage, Person, Reaction, User } from './types';
 type Message =
   | { type: 'task'; id: number; gone: boolean }
   | { type: 'alarm_off'; task: number }
-  | { type: 'notice'; id: number; kind: string; title: string; body: string; task: number | null; person: number | null; quiet: boolean }
+  | { type: 'notice'; id: number; kind: string; title: string; body: string; task: number | null; person: number | null; day: string | null; quiet: boolean }
   | { type: 'message'; message: ChatMessage; name: string }
   | { type: 'ticks'; chat: string; got: number; read: number }
   | { type: 'seen'; chat: string }
@@ -24,7 +24,9 @@ type Message =
   | { type: 'person'; person: { id: number } }
   | { type: 'presence'; user: number; online: boolean; last_seen: string | null }
   | { type: 'call'; call: Call }
-  | { type: 'mail' };
+  | { type: 'mail' }
+  | { type: 'calendar' }
+  | { type: 'company' };
 
 function handle(m: Message) {
   switch (m.type) {
@@ -39,8 +41,8 @@ function handle(m: Message) {
       if (m.kind === 'joined') again('people', 'chats', 'desks');
       if (m.quiet || m.kind === 'task_alarm') return; // an alarm has its own screen, and its own bell on the phone
       play('notice');
-      showOnPhone({ title: m.title, body: m.body, data: { ...(m.task ? { task: m.task } : {}), kind: m.kind } });
-      return toast({ title: m.title, body: m.body, to: m.kind === 'mail_new' ? '/mail' : m.task ? `/task/${m.task}` : m.person ? `/chat/direct-${m.person}` : '/notices' });
+      showOnPhone({ title: m.title, body: m.body, data: { ...(m.task ? { task: m.task } : {}), ...(m.day ? { day: m.day } : {}), kind: m.kind } });
+      return toast({ title: m.title, body: m.body, to: m.day ? `/calendar?day=${m.day}` : m.kind === 'mail_new' ? '/mail' : m.task ? `/task/${m.task}` : m.person ? `/chat/direct-${m.person}` : '/notices' });
     }
     case 'message': {
       onTyping(m.message.chat);
@@ -73,6 +75,11 @@ function handle(m: Message) {
     }
     case 'call':
       return onCall(m.call);
+    case 'calendar':
+      return calendarChanged();
+    case 'company':
+      again('weather');
+      return void api<User>('/api/me/').then(setUser, () => undefined);
     case 'mail':
       return again('mails', 'mail-state');
   }

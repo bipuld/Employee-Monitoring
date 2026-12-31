@@ -68,7 +68,7 @@ def page(language, subject, head, body, foot, code="", button="", link="", who=N
     """The look of the app, in the old kind of HTML that every mail program understands."""
     e, base = escape, settings.PUBLIC_URL
     font = "font-family:Onest,'Segoe UI',Roboto,Helvetica,Arial,'Noto Sans Devanagari',sans-serif"
-    top = f'<p style="margin:0;padding:34px 32px;{font};font-size:34px;font-weight:800;color:#ffffff">Staff Management System<span style="color:#f5b301">.</span></p>'
+    top = f'<p style="margin:0;padding:34px 32px;{font};font-size:34px;font-weight:800;color:#ffffff">Staff Management System<span style="color:#86a8ff">.</span></p>'
     rows = ""
     if who:
         name = e(who["name"])
@@ -84,7 +84,7 @@ def page(language, subject, head, body, foot, code="", button="", link="", who=N
         act = f'<tr><td style="padding:22px 32px 0"><div style="background:#14171a;border-radius:26px;padding:20px 8px;text-align:center;{font};font-size:38px;font-weight:800;letter-spacing:10px;color:#ffffff">{e(code)}</div></td></tr>'
     if link:
         act = (
-            f'<tr><td style="padding:24px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#f5b301" style="border-radius:30px"><a href="{e(link)}" style="display:block;padding:18px 20px;{font};font-size:17px;font-weight:700;color:#1b0e05;text-decoration:none">{e(button)}</a></td></tr></table>'
+            f'<tr><td style="padding:24px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#2f6bff" style="border-radius:30px"><a href="{e(link)}" style="display:block;padding:18px 20px;{font};font-size:17px;font-weight:700;color:#ffffff;text-decoration:none">{e(button)}</a></td></tr></table>'
             f'<p style="margin:14px 0 0;{font};font-size:12px;line-height:1.5;color:#5c646c;word-break:break-all">{e(link)}</p></td></tr>'
         )
     return (

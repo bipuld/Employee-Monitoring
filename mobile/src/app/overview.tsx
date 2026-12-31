@@ -14,12 +14,12 @@ function DayInShort() {
   const go = useMutation({ mutationFn: () => api<{ headline: string; points: string[]; next: string[] }>('/api/ai/day/', { method: 'POST', wait: 90000 }) });
   if (!on) return null;
   return (
-    <Card style={{ backgroundColor: '#14171A' }}>
+    <Card style={{ backgroundColor: '#232B45' }}>
       <Txt size={18} weight={800} color="#FFFFFF">The day in short</Txt>
       {go.isError && <Txt color="#FF8078">{problem(go.error)}</Txt>}
       {go.data && <Txt size={21} weight={600} color="#FFFFFF">{go.data.headline}</Txt>}
       {go.data?.points.map((p) => <Txt key={p} color="#D5DADF">{p}</Txt>)}
-      {go.data?.next.map((n) => <Txt key={n} weight={600} color="#F5B301">{n}</Txt>)}
+      {go.data?.next.map((n) => <Txt key={n} weight={600} color="#FFFFFF">{n}</Txt>)}
       {go.data && <Txt size={13} color="#AEB7C0">Written by the assistant. Check it before you act on it.</Txt>}
       <Button small icon="creation" title={go.data ? 'Again' : 'Summarise the day'} busy={go.isPending} onPress={() => go.mutate()} />
     </Card>

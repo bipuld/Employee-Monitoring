@@ -48,7 +48,7 @@ export default function Read() {
     <View style={{ flex: 1, backgroundColor: c.card }}>
       <Stack.Screen options={{ headerRight: () => (
         <View style={{ flexDirection: 'row' }}>
-          <IconButton icon={m.star ? 'star' : 'star-outline'} color={m.star ? c.sun : c.ink} label={m.star ? 'Remove the star' : 'Star'} onPress={() => star.mutate(!m.star)} />
+          <IconButton icon={m.star ? 'star' : 'star-outline'} color={m.star ? c.sunLit : c.ink} label={m.star ? 'Remove the star' : 'Star'} onPress={() => star.mutate(!m.star)} />
           {folder !== 'trash' && <IconButton icon="trash-can-outline" label="Move to the bin" onPress={() => { if (!drop.isPending) drop.mutate(); }} />}
         </View>
       ) }} />

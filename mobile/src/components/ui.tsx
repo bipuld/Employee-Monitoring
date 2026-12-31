@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSession } from '@/lib/api';
 import { API_URL } from '@/lib/config';
 import { usePerson } from '@/lib/queries';
 import { tileOf, useColors, type Colors } from '@/lib/theme';
@@ -200,8 +201,15 @@ export function Body({ children, refresh, foot, gap = 22 }: { children: ReactNod
     </KeyboardAvoidingView>
   );
 }
-/** The G of the logo. */
+/** The mark of the product. */
 export const Mark = ({ size = 40 }: { size?: number }) => <Image accessibilityLabel="Staff Management System" source={require('../../assets/icon.png')} style={{ width: size, height: size, borderRadius: size * 0.27 }} />;
+
+/** The logo of the company, on white because most are drawn for paper. */
+export function Logo({ size = 40 }: { size?: number }) {
+  const logo = useSession((x) => x.user?.company_logo);
+  if (!logo) return <Mark size={size} />;
+  return <View style={{ width: size, height: size, borderRadius: size * 0.27, backgroundColor: '#FFFFFF', padding: size * 0.09 }}><Image accessibilityLabel="Company logo" source={{ uri: API_URL + logo }} resizeMode="contain" style={{ flex: 1 }} /></View>;
+}
 
 export const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },

@@ -12,7 +12,12 @@ export interface User {
   role_name: string
   manages: boolean
   language: 'en' | 'ne'
+  username: string | null
+  /** The username of an owner, the email address of everyone else. */
+  signs_in_with: string
   company_name: string
+  company_logo: string
+  company_accent: string
   country: string
   about: string
   photo: string
@@ -142,9 +147,41 @@ export interface Notice {
   body: string
   task: number | null
   person: number | null
+  day: string | null
   created_at: string
   read_at: string | null
 }
+
+/** A date in both calendars. `ad` is 2026-12-31, the rest is Bikram Sambat. */
+export interface BsDay { ad: string; year: number; month: number; day: number; day_ne: string; year_ne: string; month_name: string; month_name_ne: string; weekday: number; weekday_ne: string; tithi: number; tithi_name: string; tithi_name_ne: string }
+export type EntryKind = 'office' | 'meeting' | 'trip' | 'birthday' | 'holiday' | 'other'
+export interface EntryInput { title: string; notes: string; kind: EntryKind; date: string; days: number; time: string | null; yearly: '' | 'bs' | 'ad'; everyone: boolean; remind: number[] }
+/** A festival, or an event that someone wrote down. */
+export interface Happening extends Omit<EntryInput, 'kind'> {
+  key: string
+  id: number | null
+  title_ne: string
+  kind: EntryKind | 'festival'
+  off: '' | 'all' | 'some'
+  who: string
+  expected: boolean
+  moved: boolean
+  year: number | null
+  first: string
+  by: string
+  mine: boolean
+}
+export interface CalendarDay extends BsDay { events: Happening[]; today: boolean; off: boolean }
+export interface Month { system: 'bs' | 'ad'; year: number; month: number; days: CalendarDay[]; nepali: boolean; name: string; name_ne: string; settled: boolean; listed: boolean }
+export interface Soon { today: BsDay & { events: Happening[] }; zone: string; nepali: boolean; next: (Happening & { bs: BsDay })[] }
+export interface MovedFestival { key: string; year: number; title: string; title_ne: string; usual: string; date: string | null }
+export interface Weather {
+  ready: boolean; place: string; sunrise?: string; sunset?: string
+  temperature?: number; high?: number; low?: number; humidity?: number; wind?: number; rain?: number; symbol?: string; words?: string
+  hours?: { at: string; temperature: number; symbol: string }[]
+  days?: { date: string; high: number; low: number; symbol: string; words: string }[]
+}
+export interface Company { name: string; phone: string; country: string; time_zone: string; email_domain: string; mail_provider: string; about: string; website: string; email: string; address: string; city: string; latitude: number | null; longitude: number | null; logo: string; accent: string }
 
 export interface Reaction { user: number; sign: string }
 export interface ChatMessage {

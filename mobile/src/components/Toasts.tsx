@@ -17,12 +17,12 @@ export function Toasts() {
           key={t.id} accessibilityRole="alert" onPress={() => { dismiss(t.id); if (t.to) router.push(t.to as Href); }}
           style={{ width: '100%', maxWidth: 480, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: '#22272C', borderWidth: 1, borderColor: '#3A4149', boxShadow: '0 10px 28px rgba(0,0,0,0.25)' }}
         >
-          <Icon name={t.tone === 'bad' ? 'alert-circle' : t.tone === 'good' ? 'check-circle' : 'bell'} size={22} color={t.tone === 'bad' ? '#FF8078' : t.tone === 'good' ? '#55C98F' : '#F5B301'} />
+          <Icon name={t.tone === 'bad' ? 'alert-circle' : t.tone === 'good' ? 'check-circle' : 'bell'} size={22} color={t.tone === 'bad' ? '#FF8078' : t.tone === 'good' ? '#55C98F' : '#86A8FF'} />
           <View style={{ flex: 1 }}>
             <Txt weight={600} color="#FFFFFF" numberOfLines={2}>{t.title}</Txt>
             {!!t.body && <Txt size={14} color="#C3CAD1" numberOfLines={2}>{t.body}</Txt>}
           </View>
-          {t.act && <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { dismiss(t.id); t.act!.run(); }}><Txt weight={600} color="#F5B301">{t.act.label}</Txt></Pressable>}
+          {t.act && <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { dismiss(t.id); t.act!.run(); }}><Txt weight={600} color="#FFFFFF">{t.act.label}</Txt></Pressable>}
         </Pressable>
       ))}
     </View>

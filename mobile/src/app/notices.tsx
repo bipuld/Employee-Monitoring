@@ -12,7 +12,7 @@ import type { Notice } from '@/lib/types';
 const ICON: Record<string, IconName> = {
   task_new: 'clipboard-plus-outline', task_desk: 'inbox-arrow-down-outline', task_changed: 'pencil-outline', task_done: 'check-circle-outline', task_comment: 'message-outline',
   task_alarm: 'alarm', task_late: 'clock-alert-outline', missed_call: 'phone-missed', joined: 'account-plus-outline',
-  task_blocked: 'alert-octagon-outline', task_all: 'account-multiple-check-outline', task_removed: 'account-minus-outline', mail_new: 'email-outline',
+  task_blocked: 'alert-octagon-outline', task_all: 'account-multiple-check-outline', task_removed: 'account-minus-outline', mail_new: 'email-outline', event_new: 'calendar-plus', event_soon: 'calendar-star',
 };
 export default function Notices() {
   const c = useColors();
@@ -20,7 +20,8 @@ export default function Notices() {
   const read = (ids?: number[]) => void post('/api/notifications/', ids && { ids }).then(() => again('notices'), () => undefined);
   const go = (n: Notice) => {
     if (!n.read_at) read([n.id]);
-    if (n.kind === 'mail_new') router.push('/mail');
+    if (n.day) router.push({ pathname: '/calendar', params: { day: n.day } });
+    else if (n.kind === 'mail_new') router.push('/mail');
     else if (n.task) openTask(n.task);
     else if (n.person) router.push({ pathname: '/chat/[key]', params: { key: `direct-${n.person}` } });
   };

@@ -43,7 +43,7 @@ async function set({ id, title, at }: Bell) {
       {
         id: nameOf(id), title, body: 'Time for this task', data: { task: String(id), title, alarm: '1' },
         android: {
-          channelId: CHANNEL, smallIcon: 'notification_icon', color: '#F5B301', importance: AndroidImportance.HIGH, category: AndroidCategory.ALARM, visibility: AndroidVisibility.PUBLIC,
+          channelId: CHANNEL, smallIcon: 'notification_icon', color: '#2F6BFF', importance: AndroidImportance.HIGH, category: AndroidCategory.ALARM, visibility: AndroidVisibility.PUBLIC,
           loopSound: true, lightUpScreen: true, ongoing: true, autoCancel: false, timeoutAfter: GIVE_UP, showTimestamp: true, timestamp: at,
           pressAction: { id: 'default', launchActivity: 'default' }, fullScreenAction: { id: 'default', launchActivity: 'default' },
           actions: [{ title: 'Snooze 10 min', pressAction: { id: 'snooze' } }, { title: 'Stop', pressAction: { id: 'stop' } }],

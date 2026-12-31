@@ -34,6 +34,7 @@ export default function Week() {
   return (
     <View style={{ flex: 1 }}>
       <Top title="Week" over={`${short(first)} to ${short(days[6])}`}>
+        <IconButton icon="calendar-month-outline" label="Calendar" onPress={() => router.push('/calendar')} />
         <IconButton icon="chevron-left" label="Week before" onPress={() => go(-7)} />
         <IconButton icon="chevron-right" label="Week after" onPress={() => go(7)} />
       </Top>

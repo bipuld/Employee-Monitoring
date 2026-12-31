@@ -86,7 +86,7 @@ function Row({ mail: m, folder }: { mail: MailHead; folder: Folder }) {
         <View style={{ flexDirection: 'row', gap: 8 }}><Txt style={{ flex: 1 }} numberOfLines={1} weight={m.seen ? 400 : 800}>{folder === 'sent' ? `To ${name}` : name}</Txt>{m.date && <Txt size={13} tone="soft">{ago(m.date)}</Txt>}</View>
         <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
           <Txt size={14.5} style={{ flex: 1 }} numberOfLines={1} weight={m.seen ? 400 : 600} tone={m.seen ? 'soft' : 'ink'}>{m.subject || 'No subject'}</Txt>
-          {m.star && <Icon name="star" size={16} color={c.sun} />}
+          {m.star && <Icon name="star" size={16} color={c.sunLit} />}
           {m.files && <Icon name="paperclip" size={16} color={c.soft} />}
           {!m.seen && <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.sun }} />}
         </View>

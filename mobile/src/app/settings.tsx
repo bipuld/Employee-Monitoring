@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { fieldOf } from '@/components/Door';
-import { Body, Button, Card, Face, Field, Pick, Section, Select, SwitchRow, Txt, Wrong } from '@/components/ui';
+import { Body, Button, Card, Face, Field, Logo, Pick, Section, Select, SwitchRow, Txt, Wrong } from '@/components/ui';
 import { api, clearSession, post, problem, refreshToken, setUser, startSession, useSession, type Signed } from '@/lib/api';
 import { API_URL } from '@/lib/config';
 import { unregisterPush } from '@/lib/push';
@@ -14,7 +14,7 @@ import { toast } from '@/lib/store';
 import { setLook, useLook, type Look } from '@/lib/theme';
 import type { User } from '@/lib/types';
 
-const GROUPS = [['tasks', 'Tasks', 'New, changed, finished and late'], ['comments', 'Comments', 'On tasks you take part in'], ['people', 'People', 'Missed calls and new colleagues'], ['mail', 'Email', 'New email in your company mailbox']] as const;
+const GROUPS = [['tasks', 'Tasks', 'New, changed, finished and late'], ['comments', 'Comments', 'On tasks you take part in'], ['people', 'People', 'Missed calls and new colleagues'], ['mail', 'Email', 'New email in your company mailbox'], ['calendar', 'Calendar', 'Festivals, holidays and events']] as const;
 const fail = (e: unknown) => toast({ title: problem(e), tone: 'bad' });
 
 export default function Settings() {
@@ -24,6 +24,8 @@ export default function Settings() {
 function Inside({ user }: { user: User }) {
   const [name, setName] = useState(user.name);
   const [about, setAbout] = useState(user.about);
+  const [username, setUsername] = useState(user.username ?? '');
+  const owner = user.role === 'owner';
   const [trying, setTrying] = useState(false);
   const look = useLook((s) => s.look);
   const patch = useMutation({ mutationFn: (body: Partial<User>) => api<User>('/api/me/', { method: 'PATCH', body }), onSuccess: (u) => { void setUser(u); toast({ title: 'Saved', tone: 'good' }, 2500); }, onError: fail });
@@ -60,10 +62,12 @@ function Inside({ user }: { user: User }) {
       </View>
       <Card>
         <Field label="Name" value={name} onChangeText={setName} />
+        {owner ? <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} maxLength={30} hint="You sign in with it." error={fieldOf(patch.error, 'username')} /> : <Txt size={14} tone="soft">{`You sign in with ${user.signs_in_with}.`}</Txt>}
         <Field label="About you" value={about} onChangeText={setAbout} maxLength={140} placeholder="On the counter until 5" />
         <Select label="Language of notifications and emails" value={user.language} onChange={(language) => patch.mutate({ language })} options={[{ value: 'en', label: 'English' }, { value: 'ne', label: 'नेपाली' }]} />
-        <Button title="Save" busy={patch.isPending} disabled={!name.trim() || (name === user.name && about === user.about)} onPress={() => patch.mutate({ name: name.trim(), about })} />
+        <Button title="Save" busy={patch.isPending} disabled={!name.trim() || (name === user.name && about === user.about && username === (user.username ?? ''))} onPress={() => patch.mutate({ name: name.trim(), about, ...(owner && { username: username.trim() }) })} />
       </Card>
+      <Button icon="calendar-month-outline" title="Calendar" onPress={() => router.push('/calendar')} />
       <Button icon="email-outline" title="Company mailbox" onPress={() => router.push('/mail')} />
       <Section title="Alarms and notifications">
         <Card>
@@ -73,6 +77,7 @@ function Inside({ user }: { user: User }) {
         </Card>
       </Section>
       <Section title="Look"><Pick<Look> label="Look" value={look} onChange={setLook} options={[{ value: 'auto', label: 'Like the phone' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} /></Section>
+      {owner && <Section title="Company"><Card><View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}><Logo size={54} /><View style={{ flex: 1 }}><Txt weight={600}>{user.company_name}</Txt><Txt size={14} tone="soft">Logo, colour, address and office location are set in the portal, under Settings.</Txt></View></View></Card></Section>}
       <Password />
       <Button kind="bad" icon="logout" title="Sign out" onPress={() => void leave()} />
       <Txt size={13} tone="soft" style={{ textAlign: 'center' }}>{`Connected to ${API_URL.replace(/^https?:\/\//, '')}`}</Txt>
