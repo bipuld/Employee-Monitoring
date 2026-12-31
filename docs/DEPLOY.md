@@ -29,15 +29,16 @@ To leave it, write `plan: 0.5c-512mb` in `render.yaml`. For full speed in the ba
 
 ## 3. The first administrator
 
-Run this on your own computer, in `backend`, with the string from Neon typed in place of the dots. It writes to the live database.
+Run this on your own computer, in `backend`:
 
 ```
-.\venv\Scripts\Activate.ps1
-$env:DATABASE_URL = "..."
-python manage.py createsuperuser
+python live.py setup
+python live.py createsuperuser
 ```
 
-Close that window afterwards, so nothing else you run touches the live data. A company does not need this: people open the portal and choose *Start a new company*.
+`setup` asks for the string from Neon and keeps it in `backend/.env.live`, which git ignores. `live.py` is `manage.py` for the live database: `shell`, `query`, `changepassword` and the rest. `python live.py` lists them. `manage.py` itself always means your own computer.
+
+A company does not need this: people open the portal and choose *Start a new company*.
 
 ## 4. The Android app
 
