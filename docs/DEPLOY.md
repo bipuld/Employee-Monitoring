@@ -56,7 +56,7 @@ A company does not need this: people open the portal and choose *Start a new com
 
 GitHub builds the app after every push and puts it under **Releases** as `staff-management.apk`. Open that page on the phone, download and install.
 
-After step 2, tell the app where the server is: on GitHub, **Settings > Secrets and variables > Actions > Variables > New repository variable**, name `API_URL`, value the address that Render shows. Copy it from there: Render adds letters when a name is already taken, and the plain name can belong to a stranger. Then **Actions > Android app > Run workflow**. The build checks that this server answers there. Until the variable is set, the app is built but not offered for download.
+The app contains the address of the live server, written in `.github/workflows/android.yml`. After a move to another address, set it on GitHub under **Settings > Secrets and variables > Actions > Variables** as `API_URL`, then run **Actions > Android app > Run workflow**. Copy the address from Render: it adds letters when a name is already taken, and the plain name can belong to a stranger. The build checks that the server answers there before it publishes the app.
 
 Staff only see the sign-in page. They come in through the invitation: accept it, choose a password, install the app, sign in.
 
