@@ -67,8 +67,8 @@ class Accounts(APITestCase):
     def login(self, who, password=PASSWORD):
         return as_().post("/api/auth/login/", {"username": who, "password": password}, format="json").status_code
 
-    def test_owners_use_a_username_and_staff_their_email(self):
-        for who, answer in (("boss", 200), (" BOSS ", 200), ("cal@example.com", 200), ("Cal@Example.com", 200), ("owner@example.com", 401), ("9800000202", 401), ("9800000200", 401), ("nobody", 401), ("cal", 401)):
+    def test_owners_use_a_username_or_their_email_and_staff_their_email(self):
+        for who, answer in (("boss", 200), (" BOSS ", 200), ("cal@example.com", 200), ("Cal@Example.com", 200), ("owner@example.com", 200), ("9800000202", 401), ("9800000200", 401), ("nobody", 401), ("cal", 401)):
             self.assertEqual(self.login(who), answer, who)
 
     def test_nobody_is_locked_out_by_a_new_role(self):
@@ -78,7 +78,7 @@ class Accounts(APITestCase):
         self.assertEqual(as_(self.cal).patch("/api/me/", {"username": "boss"}, format="json").status_code, 400)
         self.assertEqual(as_(self.cal).patch("/api/me/", {"username": "a b"}, format="json").status_code, 400)
         self.assertEqual(as_(self.cal).patch("/api/me/", {"username": "Cal.Chief"}, format="json").data["signs_in_with"], "cal.chief")
-        self.assertEqual((self.login("cal.chief"), self.login("cal@example.com")), (200, 401))
+        self.assertEqual((self.login("cal.chief"), self.login("cal@example.com")), (200, 200))
         as_(self.owner).patch(f"/api/people/{self.cal.pk}/", {"role": "call"}, format="json")
         self.assertEqual((self.login("cal.chief"), self.login("cal@example.com")), (401, 200))
         self.assertEqual(as_(self.vi).patch("/api/me/", {"username": "vi"}, format="json").status_code, 400)

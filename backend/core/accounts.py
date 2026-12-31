@@ -14,6 +14,7 @@ from django.contrib.auth.backends import ModelBackend
 from django.core import signing
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -28,17 +29,15 @@ CODE_MINUTES, CODE_TRIES, CODES_PER_HOUR = 10, 5, 5
 
 
 def find(typed):
-    """Find a user by login name: username for owners and admins, email for everyone else."""
-    user = find_any(typed)
-    return user if user and user.signs_in_with == str(typed).strip().lower() else None
-
-
-def find_any(typed):
-    """Find a user by username or email. For password resets, where owners may type either."""
+    """Find a user by email, or by username. Only owners and admins have a username that counts."""
     typed = str(typed or "").strip().lower()[:254]
     if not typed:
         return None
-    return User.objects.filter(**{"email" if "@" in typed else "username": typed}).select_related("company").first()
+    if "@" in typed:
+        rows = User.objects.filter(email=typed)
+    else:
+        rows = User.objects.filter(Q(role=User.Role.OWNER) | Q(is_staff=True), username=typed)
+    return rows.select_related("company").first()
 
 
 def _key(user, typed=""):

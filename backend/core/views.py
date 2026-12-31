@@ -92,7 +92,7 @@ class ForgotView(APIView):
         typed = serializers.CharField(max_length=254).run_validation(request.data.get("username"))
         if wait := accounts.too_many(typed):
             raise ValidationError({"username": [f"Too many codes. Try again in {wait} min."]})
-        accounts.forgot(accounts.find_any(typed))
+        accounts.forgot(accounts.find(typed))
         return Response(status=204)
 
 
@@ -108,7 +108,7 @@ class CheckCodeView(APIView):
     def post(self, request):
         text = serializers.CharField(max_length=254)
         typed, code = (text.run_validation(request.data.get(k)) for k in ("username", "code"))
-        user = accounts.use_code(accounts.find_any(typed), code)
+        user = accounts.use_code(accounts.find(typed), code)
         if user is None:
             raise ValidationError({"code": ["This code is wrong or too old."]})
         return Response({"ticket": accounts.reset_ticket(user)})
@@ -134,7 +134,7 @@ class ResetView(APIView):
             text = serializers.CharField(max_length=254)
             typed, code = (text.run_validation(request.data.get(k)) for k in ("username", "code"))
             check_password(password, username=typed)  # before the code, so a weak password costs no try
-            user = accounts.use_code(accounts.find_any(typed), code)
+            user = accounts.use_code(accounts.find(typed), code)
             if user is None:
                 raise ValidationError({"code": ["This code is wrong or too old."]})
         accounts.set_password(user, password)

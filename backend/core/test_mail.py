@@ -40,6 +40,15 @@ class WhyNoEmail(TestCase):
             answer = self.client.post("/api/auth/reset/code/", {"username": typed, "code": code}, content_type="application/json")
             self.assertIn("ticket", answer.json())
 
+    def test_an_owner_signs_in_with_the_username_or_the_email(self):
+        for typed in ("Boss", "boss", "Boss@example.com"):
+            r = self.client.post("/api/auth/login/", {"username": typed, "password": "a-long-pass-1"}, content_type="application/json")
+            self.assertEqual(r.status_code, 200, typed)
+        User.objects.create_user(username="tek", email="tek@example.com", name="Tek", password="a-long-pass-2")
+        for typed, status in (("tek@example.com", 200), ("tek", 401)):
+            r = self.client.post("/api/auth/login/", {"username": typed, "password": "a-long-pass-2"}, content_type="application/json")
+            self.assertEqual(r.status_code, status, typed)
+
     def test_the_log_says_why_no_code_was_sent(self):
         self.boss.email_verified = False
         with self.assertLogs("core.accounts", "WARNING") as logs, patch("core.mail._brevo") as sent:

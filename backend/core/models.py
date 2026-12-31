@@ -101,7 +101,7 @@ class User(AbstractUser):
         NEPALI = "ne"
 
     first_name = last_name = None
-    # Login name of owners and admins. Everyone else signs in with their email.
+    # Login name of owners and admins, who can also use their email. Everyone else signs in with their email.
     username = models.CharField(max_length=40, null=True, blank=True, unique=True, validators=[username_validator], error_messages={"unique": "This username is taken."})
     email = models.EmailField(null=True, blank=True, unique=True)
     # Only verified addresses can reset the password.
@@ -136,7 +136,7 @@ class User(AbstractUser):
 
     @property
     def signs_in_with(self):
-        """What the user signs in with. Owners without a username fall back to their email."""
+        """The login name shown to the user. Owners can use their email as well."""
         return (self.username if self.role == Role.OWNER or self.is_staff else None) or self.email or ""
 
     @property

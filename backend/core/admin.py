@@ -118,7 +118,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
     readonly_fields = ["last_login", "date_joined", "last_seen"]
     actions = ["open_accounts", "close_accounts", "sign_out", "test_email", "export"]
     fieldsets = [
-        (None, {"fields": [("name", "phone"), ("username", "email"), "email_verified", "password"], "description": "Owners and administrators sign in with the username, everyone else with the email."}),
+        (None, {"fields": [("name", "phone"), ("username", "email"), "email_verified", "password"], "description": "Owners and administrators sign in with the username or the email, everyone else with the email."}),
         ("Work", {"fields": [("role", "company"), ("about", "language")]}),
         ("Access", {"fields": ["is_active", "is_staff", "is_superuser"], "description": "Active: may sign in to the portal and the app. Staff status and superuser status: may also open this control panel."}),
         ("Dates", {"fields": [("last_login", "date_joined", "last_seen")]}),

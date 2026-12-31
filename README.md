@@ -67,7 +67,7 @@ GitHub builds the app after every change. Open **Releases** of this repository o
 
 | Who | Signs in with |
 | --- | --- |
-| Owner and administrator | username and password |
+| Owner and administrator | username or email, and password |
 | Everyone else | email and password |
 
 Staff cannot register themselves. The owner invites them by email, and the invitation carries their role.

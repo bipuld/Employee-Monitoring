@@ -179,7 +179,7 @@ export function Join() {
       <form className="form" onSubmit={(ev) => go.mutate(values(ev))}>
         <TextField label="Your name" name="name" autoComplete="name" defaultValue={i.name} required error={e('name')} />
         {i.role === 'owner'
-          ? <TextField label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={3} maxLength={30} error={e('username')} hint="Owners sign in with it." />
+          ? <TextField label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required minLength={3} maxLength={30} error={e('username')} hint="You can sign in with it or with your email." />
           : <TextField label="Email" value={i.email} readOnly autoComplete="username" hint="You sign in with it." />}
         <TextField label="Phone number, if you like" name="phone" type="tel" autoComplete="tel" defaultValue={i.phone} error={e('phone')} />
         <TextField label="Choose a password" name="password" type="password" autoComplete="new-password" required minLength={8} error={e('password')} />
