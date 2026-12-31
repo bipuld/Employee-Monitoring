@@ -48,7 +48,9 @@ python live.py setup
 python live.py createsuperuser
 ```
 
-`live.bat` in the main folder opens a window for these commands. `setup` asks for the string from Neon and keeps it in `backend/.env.live`, which git ignores. `live.py` is `manage.py` for the live database: `shell`, `query`, `changepassword` and the rest. `python live.py` lists them. `manage.py` itself always means your own computer.
+`live.bat` in the main folder opens a window for all of this. It asks for the link from Neon, or only for a new password when a link is saved, and connects. `live.py` is `manage.py` for the live database: `shell`, `query`, `changepassword` and the rest. `python live.py` lists them. `manage.py` itself always means your own computer.
+
+The free plan of Render has no shell on the server. With an API key from [Render](https://dashboard.render.com/u/settings#api-keys) the same window shows the server instead: `live status`, `live logs -f`, `live deploys`, `live restart` and `live deploy`. The link and the key are kept in `backend/.env.live`, which git ignores. The key opens the whole Render account, so keep it to yourself.
 
 A company does not need this: people open the portal and choose *Start a new company*.
 

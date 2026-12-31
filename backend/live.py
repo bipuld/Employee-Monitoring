@@ -1,7 +1,7 @@
 #!/usr/bin/env python
-"""manage.py for the live database.
+"""manage.py for the live database, and commands for the server on Render.
 
-python live.py setup               save the link of the live database, once
+python live.py setup               connect to the live database, asks for its link or password
 python live.py shell               Python with all models
 python live.py query               type SQL, reading only
 python live.py query "SELECT ..."  one question
@@ -9,15 +9,23 @@ python live.py query --write "UPDATE ..."
 python live.py createsuperuser     and every other command of manage.py
 python live.py flush               deletes everything, after you type the name of the database
 
-The link stays in backend/.env.live on this computer. Git ignores it.
+python live.py key                 save the API key of Render, for the commands below
+python live.py status              is the server up, and what runs there
+python live.py logs                the last 100 lines. -f keeps going, a word filters: logs error
+python live.py deploys             the last deploys
+python live.py restart             restart the server
+python live.py deploy              deploy the newest code
+
+The link and the key stay in backend/.env.live on this computer. Git ignores it.
 """
 import getpass
 import os
 import re
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
+import live_server
 from manage import use_own_python
 
 FILE = Path(__file__).resolve().parent / ".env.live"
@@ -38,28 +46,122 @@ def without_password(problem):
     return re.sub(r"://[^@\s]*@", "://***@", str(problem)).strip()
 
 
-def setup():
-    print("Paste the link from Neon (postgresql://...). Nothing appears while you paste. Then press Enter.")
-    link = one_link(getpass.getpass("Link: "))
+def secret(prompt):
+    """Ask for a secret and show a star for every character, so it is visible that a paste arrived."""
+    if not sys.stdin.isatty():
+        return input(prompt)
+    if os.name != "nt":
+        return getpass.getpass(prompt)
+    import msvcrt
+
+    print(prompt, end="", flush=True)
+    typed = ""
+    while True:
+        c = msvcrt.getwch()
+        if c in "\r\n":
+            print()
+            return typed
+        if c == "\x03":
+            raise KeyboardInterrupt
+        if c in "\0\xe0":
+            msvcrt.getwch()  # second half of an arrow or function key
+        elif c == "\b":
+            if typed:
+                typed = typed[:-1]
+                print("\b \b", end="", flush=True)
+        elif c.isprintable():
+            typed += c
+            print("*", end="", flush=True)
+
+
+def saved():
+    values = {}
+    if FILE.is_file():
+        for line in FILE.read_text(encoding="utf-8-sig").splitlines():
+            name, sep, value = line.partition("=")
+            if sep and not name.lstrip().startswith("#"):
+                values[name.strip()] = value.strip().strip("\"'")
+    return values
+
+
+def save(**new):
+    FILE.write_text("".join(f"{k}={v}\n" for k, v in {**saved(), **new}.items()), encoding="utf-8")
+
+
+def link_from(typed, old):
+    """The link to use: a pasted one, or the saved one with a new password."""
+    if "://" in typed:
+        return one_link(typed)
+    if not typed or not old:
+        return old
+    parts = urlsplit(old)
+    return parts._replace(netloc=f"{parts.username}:{quote(typed, safe='')}@{parts.netloc.rpartition('@')[2]}").geturl()
+
+
+def works(link):
+    """Try the link. Returns the user and the database, or None."""
+    import psycopg
+
+    print("Connecting. A sleeping database needs a few seconds.")
     try:
-        parts = urlsplit(link)
-        good = parts.scheme in ("postgres", "postgresql") and parts.hostname and parts.path.strip("/")
-    except ValueError:
-        good = False
-    if not good:
-        sys.exit("That is not a database link. It starts with postgresql:// and ends with the name of the database.")
-    FILE.write_text(f"DATABASE_URL={link}\n", encoding="utf-8")
-    print(f"Saved in {FILE.name}. Try: python live.py query \"SELECT count(*) FROM core_user\"")
+        with psycopg.connect(link, connect_timeout=20) as db:
+            return db.execute("SELECT current_user, current_database()").fetchone()
+    except (psycopg.Error, ValueError) as problem:
+        lines = without_password(problem).splitlines()
+        print(f"No connection: {lines[0] if lines else 'wrong link'}")
+        return None
+
+
+def setup():
+    """Ask until the connection works. Only a link that works is saved."""
+    while True:
+        old = one_link(saved().get("DATABASE_URL", ""))
+        if old:
+            print(f"Saved database: {urlsplit(old).path.strip('/')} at {urlsplit(old).hostname}")
+            print("Press Enter to connect to it. Or paste a new link, or only a new password.")
+        else:
+            print("Paste the link of the live database (Neon > Connect, it starts with postgresql://).")
+        print("Right-click pastes. Every character shows as a star.")
+        try:
+            typed = secret("Link or password: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            sys.exit("\nStopped.")
+        link = link_from(typed, old)
+        if not link:
+            if not typed:
+                sys.exit("Stopped.")
+            print("That is not a database link.\n")
+            continue
+        found = works(link)
+        if found:
+            save(DATABASE_URL=link)
+            print(f"Connected as {found[0]} to {found[1]}.")
+            return
+        print()
+
+
+def ask_key():
+    print("For the server commands, paste an API key of Render. Press Enter to skip.")
+    print("Create one here: https://dashboard.render.com/u/settings#api-keys")
+    try:
+        key = secret("Render key: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        key = ""
+    if not key:
+        print("Skipped. Later: live key")
+        return
+    service = live_server.find_service(key)
+    save(RENDER_API_KEY=key)
+    print(f"Connected to the server {service['name']}.")
 
 
 def connect():
     """Configure Django for the live database. Returns its name and host."""
     if not FILE.is_file():
         sys.exit("First run: python live.py setup")
-    for line in FILE.read_text(encoding="utf-8-sig").splitlines():
-        name, sep, value = line.partition("=")
-        if sep and not name.lstrip().startswith("#"):
-            os.environ[name.strip()] = value.strip().strip("\"'")
+    values = saved()
+    values.pop("RENDER_API_KEY", None)
+    os.environ.update(values)
     os.environ["DATABASE_URL"] = one_link(os.environ.get("DATABASE_URL", ""))
     parts = urlsplit(os.environ["DATABASE_URL"])
     if parts.scheme not in ("postgres", "postgresql"):
@@ -144,6 +246,13 @@ def main():
         return
     if args[0] == "setup":
         setup()
+        return
+    if args[0] == "key":
+        ask_key()
+        return
+    if args[0] in live_server.COMMANDS:
+        key = saved().get("RENDER_API_KEY") or sys.exit("First save the API key of Render: live key")
+        live_server.run(args, key)
         return
     # The command may follow global options, so check every argument.
     if NEVER & set(args) and args[0] not in ("shell", "query"):
