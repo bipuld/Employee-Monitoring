@@ -28,7 +28,14 @@ jobs:
         with: { python-version: "3.13", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r requirements.txt
       - run: python manage.py makemigrations --check --dry-run
-      - run: python manage.py test --parallel 2
+      - name: Backend tests
+        shell: bash
+        run: |
+          if ! python manage.py test --parallel 2 2>&1 | tee "$RUNNER_TEMP/tests.log"; then
+            # Show the failed tests on the summary page of the run.
+            grep -E "^(FAIL|ERROR): " -A40 "$RUNNER_TEMP/tests.log" | head -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g;s/^/::error title=Backend tests::/'
+            exit 1
+          fi
 
   mobile:
     runs-on: ubuntu-latest

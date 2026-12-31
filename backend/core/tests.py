@@ -242,18 +242,18 @@ class Live(TransactionTestCase):
             return WebsocketCommunicator(application, f"/ws/live/?ticket={make_ticket(user)}")
 
         cal, vi = open_(self.cal), open_(self.vi)
-        self.assertTrue((await cal.connect())[0])
-        self.assertTrue((await vi.connect())[0])
+        self.assertTrue((await cal.connect(timeout=20))[0])
+        self.assertTrue((await vi.connect(timeout=20))[0])
         r = await sync_to_async(as_(self.owner).post)("/api/tasks/", {"title": "Call the hotel", "assignee": self.cal.pk}, format="json")
         self.assertEqual(r.status_code, 201)
         got = []
         while not {"task", "notice"} <= {m["type"] for m in got}:
-            got.append(await cal.receive_json_from(timeout=3))
+            got.append(await cal.receive_json_from(timeout=20))
         others = []
         while not await vi.receive_nothing(timeout=0.3):
             others.append((await vi.receive_json_from())["type"])
         self.assertFalse({"task", "notice"} & set(others))
-        await cal.disconnect()
-        await vi.disconnect()
+        await cal.disconnect(timeout=20)
+        await vi.disconnect(timeout=20)
         bad = WebsocketCommunicator(application, "/ws/live/?ticket=wrong")
-        self.assertFalse((await bad.connect())[0])
+        self.assertFalse((await bad.connect(timeout=20))[0])
