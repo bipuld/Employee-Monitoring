@@ -15,6 +15,8 @@ const TABS: { name: string; title: string; icon: IconName; on: IconName }[] = [
   { name: 'messages', title: 'Messages', icon: 'message-text-outline', on: 'message-text' },
 ];
 
+export const unstable_settings = { anchor: 'today' };
+
 export default function TabsLayout() {
   const c = useColors();
   return (
@@ -34,12 +36,12 @@ function Dock() {
     const on = here === t.name;
     const count = t.name === 'messages' ? unread : t.name === 'today' ? late : 0;
     return (
-      <Pressable key={t.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={count ? `${t.title}, ${count} ${t.name === 'today' ? 'late' : 'new'}` : t.title} onPress={() => router.navigate(`/${t.name}` as Href)} style={{ flex: on ? 1.9 : 1, height: 48, borderRadius: 24, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lift : 'transparent' }}>
+      <Pressable key={t.name} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={count ? `${t.title}, ${count} ${t.name === 'today' ? 'late' : 'new'}` : t.title} onPress={() => router.navigate(`/${t.name}` as Href)} style={{ flex: on ? 2.3 : 1, height: 48, borderRadius: 24, flexDirection: 'row', gap: count ? 13 : 7, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.lift : 'transparent' }}>
         <View>
           <Icon name={on ? t.on : t.icon} size={23} color={on ? c.sunLit : c.soft} />
           {count > 0 && <View style={{ position: 'absolute', top: -5, left: 15, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#E5423B', alignItems: 'center', justifyContent: 'center' }}><Txt size={11} weight={600} color="#FFFFFF" style={{ lineHeight: 15 }}>{Math.min(count, 99)}</Txt></View>}
         </View>
-        {on && <Txt size={14} weight={600} numberOfLines={1} color={c.ink}>{t.title}</Txt>}
+        {on && <Txt size={13.5} weight={600} numberOfLines={1} color={c.ink}>{t.title}</Txt>}
       </Pressable>
     );
   };

@@ -21,7 +21,7 @@ export function Top({ title, over, children }: { title: string; over?: string; c
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, width: '100%', maxWidth: 684, alignSelf: 'center' }}>
         <View style={{ flex: 1 }}>
           <Txt size={13.5} weight={600} tone="soft" numberOfLines={1}>{connected ? over ?? user?.company_name ?? '' : 'Not connected. Showing what was saved.'}</Txt>
-          <Txt size={34} weight={800} accessibilityRole="header">{title}</Txt>
+          <Txt size={28} weight={800} numberOfLines={1} accessibilityRole="header">{title}</Txt>
         </View>
         {children}
         <IconButton back={c.card} icon="email-outline" label="Mail" onPress={() => router.push('/mail')} />

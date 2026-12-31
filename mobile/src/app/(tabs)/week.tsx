@@ -6,6 +6,7 @@ import { TaskList, finished, isLate } from '@/components/Task';
 import { Top } from '@/components/Top';
 import { Body, Button, Empty, IconButton, Loading, Trouble, Txt } from '@/components/ui';
 import { me } from '@/lib/api';
+import { bsText } from '@/lib/bs';
 import { useTasks } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 import { addDays, dayName, daysFromToday, isoDay, startOfDay } from '@/lib/time';
@@ -33,12 +34,14 @@ export default function Week() {
   const list = of(day);
   return (
     <View style={{ flex: 1 }}>
-      <Top title="Week" over={`${short(first)} to ${short(days[6])}`}>
-        <IconButton icon="calendar-month-outline" label="Calendar" onPress={() => router.push('/calendar')} />
-        <IconButton icon="chevron-left" label="Week before" onPress={() => go(-7)} />
-        <IconButton icon="chevron-right" label="Week after" onPress={() => go(7)} />
-      </Top>
+      <Top title="Week" over={me()?.country === 'NP' ? `${bsText(isoDay(first))} to ${bsText(isoDay(days[6]))}` : `${short(first)} to ${short(days[6])}`} />
       <Body refresh={refetch}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Txt weight={600} style={{ flex: 1 }}>{`${short(first)} to ${short(days[6])}`}</Txt>
+          <IconButton icon="calendar-month-outline" label="Calendar" onPress={() => router.push('/calendar')} />
+          <IconButton icon="chevron-left" label="Week before" onPress={() => go(-7)} />
+          <IconButton icon="chevron-right" label="Week after" onPress={() => go(7)} />
+        </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {days.map((d) => {
             const on = isoDay(d) === isoDay(day);
