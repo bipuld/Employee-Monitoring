@@ -147,7 +147,7 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
         {to === 'person' && <Select label="Colleague" value={person} onChange={setPerson} find={people.length > 8} options={people.map((p) => ({ value: p.id, label: p.name, hint: p.role_name }))} />}
         {to === 'desk' && (
           <>
-            <Select label="Department" value={desk || null} onChange={setDesk} options={desks.map((d) => ({ value: d.value, label: d.label, icon: DESK_ICON[d.value], hint: `${d.people === 1 ? '1 person' : `${d.people} people`}, ${d.open} open` }))} />
+            <Select label="Department" value={desk || null} onChange={setDesk} options={desks.map((d) => ({ value: d.value, label: d.label, icon: DESK_ICON[d.value] ?? 'inbox-outline', hint: `${d.people === 1 ? '1 person' : `${d.people} people`}, ${d.open} open` }))} />
             <Txt size={13.5} tone="soft">Everyone in the department sees it. The first one to take it does it.</Txt>
           </>
         )}

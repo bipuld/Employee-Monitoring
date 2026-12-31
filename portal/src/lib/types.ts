@@ -1,4 +1,5 @@
-export type Role = 'owner' | 'it_manager' | 'reservation' | 'call' | 'messenger' | 'video' | 'staff'
+/** The owner, or the key of a department. IT managers have rights of their own. */
+export type Role = 'owner' | 'it_manager' | (string & {})
 export type Status = 'todo' | 'doing' | 'blocked' | 'done' | 'cancelled'
 export type Repeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
 
@@ -116,7 +117,7 @@ export interface Person {
   last_seen: string | null
   since: string
 }
-export interface Desk { value: string; label: string; people: number; open: number }
+export interface Desk { value: string; label: string; about: string; fixed: boolean; people: number; open: number }
 export interface Summary { today: number; late: number; week: number; open: number; done_today: number; done_week: number }
 export interface Load { open: number; late: number; done: number }
 export interface Dashboard {

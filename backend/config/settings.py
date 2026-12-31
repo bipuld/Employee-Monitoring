@@ -345,7 +345,7 @@ UNFOLD = {
         "navigation": [
             {"items": [_go("Dashboard", "dashboard", "index"), {"title": "Open the portal", "icon": "open_in_new", "link": "/", "permission": lambda request: bool(request.user.company_id)}]},
             {"title": "Companies", "separator": True, "items": [
-                _go("All companies", "apartment", "core_company_changelist"), _go("Add a company", "domain_add", "core_company_add"),
+                _go("All companies", "apartment", "core_company_changelist"), _go("Departments", "lan", "core_department_changelist"), _go("Add a company", "domain_add", "core_company_add"),
             ]},
             {"title": "Work", "separator": True, "items": [
                 _go("Tasks", "task_alt", "work_task_changelist", "late"), _go("Send a task", "send", "work_task_add"), _go("Activity", "history", "work_event_changelist"),

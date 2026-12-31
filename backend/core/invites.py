@@ -16,7 +16,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import codes, mail
+from . import codes, departments, mail
 from .models import MANAGERS, Company, EmailCode, Invitation, User
 from .regions import REGIONS, clean_phone
 from .notify import notify
@@ -198,6 +198,8 @@ class InvitationSerializer(serializers.ModelSerializer):
     def validate_role(self, role):
         if not self.context["request"].user.may_manage(role):
             raise serializers.ValidationError("Only the owner can invite managers.")
+        if not departments.known(self.context["request"].user.company_id, role, owner=True):
+            raise serializers.ValidationError("Choose a department from the list.")
         return role
 
     def validate_email(self, email):
@@ -322,5 +324,5 @@ class JoinView(APIView):
                 user.save(update_fields=["email"])
             i.accepted_at, i.fingerprint = timezone.now(), f"used-{i.pk}"
             i.save(update_fields=["accepted_at", "fingerprint"])
-            notify(User.objects.filter(company=company, role__in=MANAGERS, is_active=True).exclude(pk=user.pk), "joined", name=user.name, role=user.role, person=user.pk)
+            notify(User.objects.filter(company=company, role__in=MANAGERS, is_active=True).exclude(pk=user.pk), "joined", name=user.name, role=user.get_role_display(), person=user.pk)
         return signed_in(user, 201)

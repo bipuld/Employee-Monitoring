@@ -4,7 +4,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from core.models import DESKS, Company, User
+from core.departments import label
+from core.models import Company, User
 
 
 class TaskQuerySet(models.QuerySet):
@@ -52,8 +53,8 @@ class Task(models.Model):
     notes = models.TextField(blank=True, max_length=4000)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="tasks_made")
     assignee = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks")
-    # Role that receives the task. Whoever takes it becomes the assignee.
-    desk = models.CharField(max_length=12, blank=True, choices=[(d.value, d.label) for d in DESKS])
+    # Key of the department that receives the task. Whoever takes it becomes the assignee.
+    desk = models.CharField(max_length=12, blank=True)
     private = models.BooleanField(default=False)  # only for its maker, also hidden from managers
     status = models.CharField(max_length=9, choices=Status, default=Status.TODO)
     priority = models.PositiveSmallIntegerField(choices=Priority, default=Priority.NORMAL)
@@ -91,6 +92,9 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
+
+    def get_desk_display(self):
+        return label(self.company_id, self.desk)
 
     @property
     def top(self):

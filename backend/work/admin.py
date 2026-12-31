@@ -8,7 +8,9 @@ from unfold.contrib.filters.admin import RangeDateTimeFilter
 from unfold.decorators import display
 from unfold.widgets import UnfoldAdminRadioSelectWidget, UnfoldAdminSelectMultipleWidget, UnfoldAdminSelectWidget, UnfoldAdminTextareaWidget
 
-from core.models import DESKS, Company, User
+from core import departments
+from core.admin import DepartmentFilter
+from core.models import Company, User
 from core.panel import PersonChoices, ReadOnly, acting_for, as_csv, companies, first_company, may_manage
 
 from . import services
@@ -23,7 +25,7 @@ class TaskForm(forms.ModelForm):
     company = forms.ModelChoiceField(Company.objects.none(), widget=UnfoldAdminSelectWidget)
     send_to = forms.ChoiceField(label="Who does it", choices=[("everyone", "All staff"), ("people", "One person or a group"), ("desk", "A department")], widget=UnfoldAdminRadioSelectWidget, initial="everyone")
     people = PersonChoices(User.objects.none(), required=False, widget=UnfoldAdminSelectMultipleWidget(attrs={"size": 9}), help_text="Hold Ctrl to choose several. With two or more, each has a part of their own.")
-    desk = forms.ChoiceField(required=False, choices=[("", "Choose a department"), *((d.value, d.label) for d in DESKS)], widget=UnfoldAdminSelectWidget, help_text="Everyone in the department sees it. The first one to take it does it.")
+    desk = forms.ChoiceField(required=False, widget=UnfoldAdminSelectWidget, help_text="Everyone in the department sees it. The first one to take it does it.")
     checklist = forms.CharField(label="Steps", required=False, widget=UnfoldAdminTextareaWidget(attrs={"rows": 4}), help_text="One on each line.")
 
     class Meta:
@@ -42,6 +44,8 @@ class TaskForm(forms.ModelForm):
             chosen = self.data.get("company", "") if self.is_bound else self.initial.get("company")
             if str(chosen or "").isdigit():
                 allowed = allowed.filter(pk=chosen)
+        only = task.company if task.pk else allowed.first() if len(allowed[:2]) == 1 else None
+        self.fields["desk"].choices = [("", "Choose a department"), *departments.choices(only)]
         self.fields["people"].queryset = User.objects.filter(company__in=allowed, is_active=True).select_related("company").order_by("company__name", "name")
         if task.pk:
             del self.fields["checklist"]
@@ -136,7 +140,7 @@ class LateFilter(admin.SimpleListFilter):
 class TaskAdmin(ModelAdmin):
     form = TaskForm
     list_display = ["title", "company", "state", "urgency", "who", "due", "maker"]
-    list_filter = ["company", "status", "priority", "desk", LateFilter, "group", ("due_at", RangeDateTimeFilter), ("assignee", admin.RelatedOnlyFieldListFilter)]
+    list_filter = ["company", "status", "priority", DepartmentFilter, LateFilter, "group", ("due_at", RangeDateTimeFilter), ("assignee", admin.RelatedOnlyFieldListFilter)]
     list_filter_submit = True
     list_select_related = ["company", "assignee", "created_by"]
     search_fields = ["title", "notes", "company__name"]

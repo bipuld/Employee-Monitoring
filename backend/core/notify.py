@@ -102,7 +102,7 @@ def render(notification, language):
     if "what" in params:
         params["what"] = WHAT[language].get(params["what"], params["what"])
     if "role" in params:
-        params["role"] = User.Role(params["role"]).label
+        params["role"] = dict(User.Role.choices).get(params["role"], params["role"])  # older ones keep the key
     if "when" in params:
         params["when"] = _when(params["when"], language, params.get("clock", ""))
     if "day" in params:

@@ -1,9 +1,16 @@
 from rest_framework import serializers
 
+from core import departments
 from core.models import User
 
 from . import services
 from .models import Comment, Event, Step, Task
+
+
+def check_desk(company_id, desk):
+    if desk and not departments.known(company_id, desk):
+        raise serializers.ValidationError("Choose a department from the list.")
+    return desk
 
 
 class StepSerializer(serializers.ModelSerializer):
@@ -74,6 +81,9 @@ class TaskSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Choose someone from your team.")
         return person
 
+    def validate_desk(self, desk):
+        return check_desk(self.context["request"].user.company_id, desk)
+
     def validate_people(self, people):
         return [self.validate_assignee(p) for p in {p.pk: p for p in people}.values()]
 
@@ -116,9 +126,12 @@ class NewTaskSerializer(TaskSerializer):
 class PassSerializer(serializers.Serializer):
     """Where a task goes next: a department or a person."""
 
-    desk = serializers.ChoiceField(choices=Task._meta.get_field("desk").choices, required=False)
+    desk = serializers.CharField(max_length=12, required=False)
     assignee = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), required=False)
     note = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+
+    def validate_desk(self, desk):
+        return check_desk(self.context["request"].user.company_id, desk)
 
     def validate(self, data):
         me, task, person = self.context["request"].user, self.context["task"], data.get("assignee")

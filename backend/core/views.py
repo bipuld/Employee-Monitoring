@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import accounts, mail, rest
+from . import accounts, departments, mail, rest
 from .live import make_ticket, tell_many
 from .models import CompanyLogo, PushDevice, User
 from .serializers import CompanySerializer, NotificationSerializer, RegisterSerializer, UserSerializer, check_password, picture
@@ -82,6 +82,7 @@ class AuthOptionsView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        # Older apps read the roles here. Newer ones ask /api/desks/ for those of the company.
         return Response({"email": mail.ready(), "roles": [{"value": r.value, "label": r.label} for r in User.Role]})
 
 
@@ -235,7 +236,7 @@ class MemberView(APIView):
     permission_classes = [IsManager]
 
     @extend_schema(
-        request=inline_serializer("Member", {"role": serializers.ChoiceField(User.Role.choices, required=False), "is_active": serializers.BooleanField(required=False)}),
+        request=inline_serializer("Member", {"role": serializers.CharField(required=False), "is_active": serializers.BooleanField(required=False)}),
         responses=UserSerializer,
     )
     def patch(self, request, pk):
@@ -243,7 +244,9 @@ class MemberView(APIView):
         person = get_object_or_404(User, pk=pk, company=me.company_id)
         if person == me:
             raise ValidationError({"detail": "Ask another manager to change your own role."})
-        role = serializers.ChoiceField(User.Role.choices).run_validation(request.data["role"]) if "role" in request.data else person.role
+        role = serializers.CharField().run_validation(request.data["role"]) if "role" in request.data else person.role
+        if role != person.role and not departments.known(me.company_id, role, owner=True):
+            raise ValidationError({"role": ["Choose a department from the list."]})
         active = serializers.BooleanField().run_validation(request.data["is_active"]) if "is_active" in request.data else person.is_active
         if not (me.may_manage(person.role) and me.may_manage(role)):
             raise PermissionDenied("Only the owner can do this.")

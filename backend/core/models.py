@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from .regions import REGIONS
 
@@ -48,6 +49,15 @@ class Company(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        new = self._state.adding
+        super().save(*args, **kwargs)
+        if new:
+            from .departments import forget
+
+            Department.objects.bulk_create(Department(company=self, key=r.value, name=r.label, about=ABOUT[r.value], position=n) for n, r in enumerate(STANDARD))
+            forget(self.pk)
+
 
 class CompanyLogo(models.Model):
     """Company logo. Stored in the database, so no file storage is required."""
@@ -75,7 +85,7 @@ class UserManager(BaseUserManager):
 
 
 class Role(models.TextChoices):
-    """Staff roles. Every role except owner is also a desk that can receive tasks."""
+    """The owner and the departments every company starts with. Owners add their own, see Department."""
 
     OWNER = "owner", "Owner (MD)"
     IT_MANAGER = "it_manager", "IT manager"
@@ -86,8 +96,40 @@ class Role(models.TextChoices):
     STAFF = "staff", "Staff"
 
 
-DESKS = [r for r in Role if r != Role.OWNER]
+STANDARD = [r for r in Role if r != Role.OWNER]
+ABOUT = {
+    "it_manager": "Computers, printers, accounts and anything technical.",
+    "reservation": "Tickets: booking, changing, cancelling.",
+    "call": "Phone calls to and from customers.",
+    "messenger": "Answers in chats and on social media.",
+    "video": "Video calls, recordings and clips.",
+    "staff": "Everything else in the office.",
+}
 MANAGERS = (Role.OWNER, Role.IT_MANAGER)
+
+
+class Department(models.Model):
+    """Where people work, and where tasks can be sent. Change it with departments.py."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="departments")
+    key = models.CharField(max_length=12, editable=False)  # in User.role, Invitation.role and Task.desk
+    name = models.CharField(max_length=40)
+    about = models.CharField(max_length=120, blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "key"], name="one_department_key"),
+            models.UniqueConstraint(models.F("company"), Lower("name"), name="one_department_name"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def fixed(self):
+        return self.key == Role.IT_MANAGER
 
 
 class User(AbstractUser):
@@ -105,7 +147,7 @@ class User(AbstractUser):
     email_verified = models.BooleanField(default=False)
     phone = models.CharField(max_length=16, null=True, blank=True, unique=True, validators=[phone_validator])
     name = models.CharField(max_length=120)
-    role = models.CharField(max_length=12, choices=Role, default=Role.STAFF)
+    role = models.CharField(max_length=12, default=Role.STAFF)  # owner, or the key of a department
     language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
     last_seen = models.DateTimeField(null=True, editable=False)
     # Notification groups delivered silently, see core/notify.py.
@@ -130,6 +172,11 @@ class User(AbstractUser):
     def save(self, *args, **kwargs):
         User.clean(self)
         super().save(*args, **kwargs)
+
+    def get_role_display(self):
+        from .departments import label
+
+        return label(self.company_id, self.role)
 
     @property
     def signs_in_with(self):
@@ -345,7 +392,7 @@ class Invitation(models.Model):
     name = models.CharField(max_length=80)
     email = models.EmailField()
     phone = models.CharField(max_length=16, blank=True, validators=[phone_validator])
-    role = models.CharField(max_length=12, choices=Role, default=Role.STAFF)
+    role = models.CharField(max_length=12, default=Role.STAFF)  # owner, or the key of a department
     language = models.CharField(max_length=2, choices=User.Language, default=User.Language.ENGLISH)
     fingerprint = models.CharField(max_length=64, unique=True)
     sends = models.PositiveSmallIntegerField(default=0)
@@ -361,3 +408,8 @@ class Invitation(models.Model):
 
     def __str__(self):
         return self.name
+
+    def get_role_display(self):
+        from .departments import label
+
+        return label(self.company_id, self.role)

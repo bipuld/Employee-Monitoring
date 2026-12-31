@@ -97,6 +97,9 @@ export default function Root() {
           <Stack.Screen name="overview" options={{ title: 'Overview' }} />
           <Stack.Screen name="invite" options={{ title: 'Invite someone', presentation: 'modal' }} />
         </Stack.Protected>
+        <Stack.Protected guard={user?.role === 'owner'}>
+          <Stack.Screen name="department" options={{ title: 'Department', presentation: 'modal' }} />
+        </Stack.Protected>
       </Stack>
       {id && <SignedIn key={id} id={id} />}
       <Toasts />

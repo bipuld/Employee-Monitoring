@@ -9,6 +9,7 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.forms import UsernameField
 from django.contrib.auth.models import Group
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
@@ -23,9 +24,9 @@ from unfold.decorators import action, display
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 from unfold.widgets import UnfoldAdminEmailInputWidget, UnfoldAdminFileFieldWidget, UnfoldAdminSelectWidget, UnfoldAdminTextInputWidget, UnfoldBooleanWidget
 
-from . import mail
+from . import departments, mail
 from .invites import InvitationSerializer, post_invitation, waiting
-from .models import Call, Company, CompanyLogo, Invitation, User
+from .models import Call, Company, CompanyLogo, Department, Invitation, User
 from .panel import ReadOnly, acting_for, as_csv, companies, first_company, may_manage
 from .serializers import CompanySerializer, picture
 from .views import company_changed
@@ -89,13 +90,22 @@ class CompanyForm(forms.ModelForm):
 
 class PeopleInline(ReadOnly, TabularInline):
     model, extra, tab, show_change_link = User, 0, True, True
-    fields = readonly_fields = ["name", "username", "email", "role", "is_active", "last_seen"]
+    fields = readonly_fields = ["name", "username", "email", "job", "is_active", "last_seen"]
     verbose_name_plural = "people"
+
+    @display(description="Role")
+    def job(self, user):
+        return user.get_role_display()
+
+
+class DepartmentsInline(ReadOnly, TabularInline):
+    model, extra, tab, show_change_link = Department, 0, True, True
+    fields = readonly_fields = ["name", "about"]
 
 
 @admin.register(Company)
 class CompanyAdmin(WholeDelete, ModelAdmin):
-    form, inlines = CompanyForm, [PeopleInline]
+    form, inlines = CompanyForm, [DepartmentsInline, PeopleInline]
     list_display = ["name", "owners", "staff", "phone", "country", "email_domain", "created_at"]
     list_filter = ["country", ("created_at", RangeDateTimeFilter)]
     list_filter_submit = True
@@ -159,9 +169,136 @@ class CompanyAdmin(WholeDelete, ModelAdmin):
             messages.info(request, format_html('This company has no owner yet. <a href="{}?company={}&role=owner">Invite the owner</a>', reverse("admin:core_invitation_add"), obj.pk))
 
 
-class StaffForm(UserChangeForm):
+class DepartmentForm(forms.ModelForm):
+    class Meta:
+        model, fields = Department, ["company", "name", "about"]
+
     def clean(self):
         data = super().clean()
+        company = self.instance.company if self.instance.pk else data.get("company")
+        if self.errors or not company:
+            return data
+        check = departments.DepartmentSerializer(self.instance if self.instance.pk else None, data={"name": data["name"], "about": data.get("about", "")}, context={"company": company})
+        if not check.is_valid():
+            for field, problems in check.errors.items():
+                self.add_error(field, [str(p) for p in problems])
+        elif not self.instance.pk and company.departments.count() >= departments.MOST:
+            self.add_error(None, f"At most {departments.MOST} departments.")
+        return data
+
+
+@admin.register(Department)
+class DepartmentAdmin(ModelAdmin):
+    """Departments of every company. The owner has the same list in the portal."""
+
+    form = DepartmentForm
+    list_display, list_select_related = ["name", "company", "about", "people"], ["company"]
+    list_filter, search_fields = ["company"], ["name", "company__name"]
+    ordering = ["company__name", "position", "id"]
+
+    def get_actions(self, request):
+        return {}
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["company"] if obj else []
+
+    def get_changeform_initial_data(self, request):
+        company = first_company(request)
+        return {"company": company and company.pk, **super().get_changeform_initial_data(request)}
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and not (obj and obj.fixed)
+
+    def has_delete_permission(self, request, obj=None):
+        """Only an empty one. The portal can move its people and tasks to another department first."""
+        from work.models import Task
+
+        if not super().has_delete_permission(request, obj) or not obj:
+            return False
+        used = User.objects.filter(company=obj.company_id, role=obj.key).exists() or Task.objects.filter(company=obj.company_id, desk=obj.key).exists() or waiting(obj.company).filter(role=obj.key).exists()
+        last = not obj.company.departments.exclude(pk=obj.pk).exclude(key=User.Role.IT_MANAGER).exists()
+        return not (used or last or obj.fixed)
+
+    @display(description="People")
+    def people(self, row):
+        return User.objects.filter(company=row.company_id, role=row.key, is_active=True).count()
+
+    def save_model(self, request, obj, form, change):
+        if change:
+            super().save_model(request, obj, form, change)
+            departments.tell(obj.company)
+            return
+        made = departments.add(obj.company, {"name": obj.name, "about": obj.about})
+        obj.pk, obj.key, obj.position, obj._state.adding = made.pk, made.key, made.position, False
+
+    def delete_model(self, request, obj):
+        company = obj.company
+        super().delete_model(request, obj)
+        departments.tell(company)
+
+
+class DepartmentFilter(admin.SimpleListFilter):
+    title, parameter_name, owner = "department", "desk", False
+
+    def lookups(self, request, model_admin):
+        return departments.choices(owner=self.owner)
+
+    def queryset(self, request, rows):
+        return rows.filter(**{self.parameter_name: self.value()}) if self.value() else rows
+
+
+class RoleFilter(DepartmentFilter):
+    title, parameter_name, owner = "role", "role", True
+
+
+class RoleChoice:
+    """Role as a list with the departments of the company, on forms that have both."""
+
+    def offer_roles(self, company=None):
+        if "role" in self.fields:
+            initial = self.fields["role"].initial
+            self.fields["role"] = forms.ChoiceField(choices=departments.choices(company, owner=True), initial=initial, widget=UnfoldAdminSelectWidget, help_text="The owner, or a department of the company.")
+
+    def check_role(self, data):
+        company = data.get("company")
+        if company and data.get("role") and not departments.known(company.pk, data["role"], owner=True):
+            self.add_error("role", f"{company.name} has no such department.")
+
+
+class OptionalUsername(UsernameField):
+    """Staff have no username. Django's own field cannot be empty."""
+
+    def to_python(self, value):
+        return super().to_python(value) if value else None
+
+
+class StaffAddForm(RoleChoice, UserCreationForm):
+    class Meta(UserCreationForm.Meta):
+        model, field_classes = User, {"username": OptionalUsername}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.offer_roles()
+
+    def clean(self):
+        data = super().clean()
+        self.check_role(self.cleaned_data)
+        return data
+
+
+class StaffForm(RoleChoice, UserChangeForm):
+    class Meta(UserChangeForm.Meta):
+        model, field_classes = User, {"username": OptionalUsername}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # All of them if the company changes in the same step.
+        moved = self.is_bound and str(self.data.get("company", "")) != str(self.instance.company_id or "")
+        self.offer_roles(None if moved else self.instance.company)
+
+    def clean(self):
+        data = super().clean()
+        self.check_role(data)
         if ends_ownership(self.instance, data.get("role", self.instance.role), data.get("is_active", self.instance.is_active)):
             raise forms.ValidationError("This is the only owner of the company. Make someone else the owner first.")
         if data.get("role", self.instance.role) != User.Role.OWNER and not data.get("is_staff") and not data.get("email"):
@@ -190,9 +327,9 @@ class OnlineFilter(admin.SimpleListFilter):
 
 @admin.register(User)
 class UserAdmin(WholeDelete, BaseUserAdmin, ModelAdmin):
-    form, add_form, change_password_form = StaffForm, UserCreationForm, AdminPasswordChangeForm
+    form, add_form, change_password_form = StaffForm, StaffAddForm, AdminPasswordChangeForm
     list_display = ["person", "company", "signs_in_with", "job", "open_tasks", "late_tasks", "done_week", "account", "last_seen"]
-    list_filter = ["company", "role", "is_active", OnlineFilter, "is_staff"]
+    list_filter = ["company", RoleFilter, "is_active", OnlineFilter, "is_staff"]
     list_filter_submit = True
     search_fields = ["name", "username", "phone", "email", "company__name"]
     ordering = ["name"]
@@ -302,16 +439,17 @@ class UserAdmin(WholeDelete, BaseUserAdmin, ModelAdmin):
         ))
 
 
-class InviteForm(forms.ModelForm):
+class InviteForm(RoleChoice, forms.ModelForm):
     request = None
 
     class Meta:
         model, fields = Invitation, ["company", "name", "email", "phone", "role", "language"]
-        widgets = {"company": UnfoldAdminSelectWidget, "name": UnfoldAdminTextInputWidget, "email": UnfoldAdminEmailInputWidget, "phone": UnfoldAdminTextInputWidget, "role": UnfoldAdminSelectWidget, "language": UnfoldAdminSelectWidget}
+        widgets = {"company": UnfoldAdminSelectWidget, "name": UnfoldAdminTextInputWidget, "email": UnfoldAdminEmailInputWidget, "phone": UnfoldAdminTextInputWidget, "language": UnfoldAdminSelectWidget}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["company"].queryset = companies(self.request).order_by("name")
+        self.offer_roles()
 
     def clean(self):
         data = super().clean()
@@ -333,12 +471,16 @@ class InviteForm(forms.ModelForm):
 @admin.register(Invitation)
 class InvitationAdmin(ModelAdmin):
     form = InviteForm
-    list_display = ["name", "company", "email", "role", "sent_at", "state"]
+    list_display = ["name", "company", "email", "job", "sent_at", "state"]
     list_select_related = ["company"]
-    list_filter = ["company", "role", ("sent_at", RangeDateTimeFilter)]
+    list_filter = ["company", RoleFilter, ("sent_at", RangeDateTimeFilter)]
     list_filter_submit = True
     search_fields = ["name", "email", "company__name"]
     actions = ["send_again"]
+
+    @display(description="Role", ordering="role")
+    def job(self, invitation):
+        return invitation.get_role_display()
 
     def has_add_permission(self, request):
         """Superusers invite for every company. Others as in the portal: the owner all roles, the IT manager staff."""

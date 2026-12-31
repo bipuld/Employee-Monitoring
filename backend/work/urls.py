@@ -9,6 +9,7 @@ router.register("tasks", views.TaskViewSet, "task")
 urlpatterns = [
     path("alarms/", views.AlarmsView.as_view()),
     path("desks/", views.DesksView.as_view()),
+    path("desks/<slug:key>/", views.DeskView.as_view()),
     path("summary/", views.SummaryView.as_view()),
     path("dashboard/", views.DashboardView.as_view()),
     path("ai/", ai_views.AiView.as_view()),

@@ -38,9 +38,9 @@
       </div>
     </section>
     <section class="sm-card">
-      <h2>Open at each desk</h2>
+      <h2>Open in each department</h2>
       {% for d in desks %}
-        <a class="sm-desk" href="{% url 'admin:work_task_changelist' %}?desk__exact={{ d.value }}"><span>{{ d.label }}<small>{{ d.people }} {{ d.people|pluralize:"person,people" }}</small></span><i><u style="width:{{ d.part }}%"></u></i><b>{{ d.open }}</b></a>
+        <a class="sm-desk" href="{% url 'admin:work_task_changelist' %}?desk={{ d.value }}"><span>{{ d.label }}<small>{{ d.people }} {{ d.people|pluralize:"person,people" }}</small></span><i><u style="width:{{ d.part }}%"></u></i><b>{{ d.open }}</b></a>
       {% endfor %}
     </section>
     <section class="sm-card">

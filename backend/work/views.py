@@ -10,15 +10,16 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core import departments
 from core.cache import remembered
-from core.models import DESKS, User
+from core.models import Department, User
 from core.notify import notify
-from core.views import IsManager, IsMember
+from core.views import IsManager, IsMember, IsOwner
 
 from . import services
 from .models import Comment, Step, Task
@@ -354,9 +355,15 @@ class AlarmsView(APIView):
 
 
 class DesksView(APIView):
-    """Desks with their current workload."""
+    """Departments with their current workload. The owner adds new ones."""
 
-    permission_classes = [IsMember]
+    def get_permissions(self):
+        return [IsMember() if self.request.method == "GET" else IsOwner()]
+
+    @extend_schema(request=departments.DepartmentSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        row = departments.add(request.user.company, request.data)
+        return Response({"value": row.key, "label": row.name, "about": row.about}, status=201)
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
@@ -366,7 +373,30 @@ class DesksView(APIView):
         company = request.user.company_id
         people = dict(User.objects.filter(company=company, is_active=True).order_by().values_list("role").annotate(n=Count("id")))
         load = dict(Task.objects.filter(company=company).open().exclude(desk="").order_by().values_list("desk").annotate(n=Count("id")))
-        return [{"value": d.value, "label": d.label, "people": people.get(d.value, 0), "open": load.get(d.value, 0)} for d in DESKS]
+        return [
+            {"value": d.key, "label": d.name, "about": d.about, "fixed": d.fixed, "people": people.get(d.key, 0), "open": load.get(d.key, 0)}
+            for d in Department.objects.filter(company=company)
+        ]
+
+
+class DeskView(APIView):
+    """Rename or remove a department."""
+
+    permission_classes = [IsOwner]
+
+    def handle_exception(self, exc):
+        return super().handle_exception(NotFound() if isinstance(exc, Department.DoesNotExist) else exc)
+
+    @extend_schema(request=departments.DepartmentSerializer, responses=OpenApiTypes.OBJECT)
+    def patch(self, request, key):
+        row = departments.edit(request.user.company, key, request.data)
+        return Response({"value": row.key, "label": row.name, "about": row.about})
+
+    @extend_schema(parameters=[OpenApiParameter("move_to", str, required=True)], responses={204: None})
+    def delete(self, request, key):
+        """Its people, tasks and invitations go to the department `move_to`."""
+        departments.remove(request.user.company, key, request.query_params.get("move_to", ""))
+        return Response(status=204)
 
 
 class SummaryView(APIView):
@@ -424,7 +454,7 @@ class DashboardView(APIView):
         return {
             "totals": totals,
             "days": [{"day": d, "made": made.get(d, 0), "done": done.get(d, 0)} for d in days],
-            "desks": [{"value": d.value, "label": d.label, **desks.get(d.value, none)} for d in DESKS],
+            "desks": [{"value": key, "label": name, **desks.get(key, none)} for key, name in departments.listed(company.pk)],
             "people": [
                 {"id": u.pk, "name": u.name, "role_name": u.get_role_display(), **people.get(u.pk, none)}
                 for u in company.users.filter(is_active=True).order_by("name")

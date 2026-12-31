@@ -84,7 +84,7 @@ function PassOn({ task, done }: { task: TaskDetail; done: () => void }) {
       <Select
         label="Pass this task on to" value={to} onChange={setTo} find={desks.length + people.length > 8} empty="Choose a department or a person"
         options={[
-          ...desks.map((d) => ({ value: `desk:${d.value}`, label: d.value === task.desk ? `Back to ${d.label}` : d.label, hint: 'Department', icon: DESK_ICON[d.value] })),
+          ...desks.map((d) => ({ value: `desk:${d.value}`, label: d.value === task.desk ? `Back to ${d.label}` : d.label, hint: 'Department', icon: DESK_ICON[d.value] ?? 'inbox-outline' })),
           ...people.map((p) => ({ value: `person:${p.id}`, label: p.name, hint: p.role_name })),
         ]}
       />

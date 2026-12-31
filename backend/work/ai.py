@@ -14,7 +14,8 @@ from django.conf import settings
 from django.utils import timezone
 from pydantic import BaseModel, ValidationError as BadAnswer
 
-from core.models import DESKS, User
+from core.departments import listed
+from core.models import User
 from core.regions import zone
 
 log = logging.getLogger(__name__)
@@ -110,7 +111,7 @@ def draft(user, text):
         "that any person of that desk can do; `all_staff` only when everyone is meant."
     ), {
         "sentence": text, "now": now.strftime("%A %Y-%m-%d %H:%M"), "me": user.pk,
-        "people": [{"id": p.pk, "name": p.name, "role": p.get_role_display()} for p in people], "desks": [{"value": k.value, "name": k.label} for k in DESKS],
+        "people": [{"id": p.pk, "name": p.name, "role": p.get_role_display()} for p in people], "desks": [{"value": key, "name": name} for key, name in listed(user.company_id)],
     })
     due = None
     if d.due:
@@ -128,7 +129,7 @@ def draft(user, text):
     return {
         "title": " ".join(d.title.split())[:200], "notes": d.notes.strip()[:4000], "steps": lines(d.steps, 8),
         "priority": ["low", "normal", "high", "urgent"].index(d.priority), "due_at": due, "alarm_before": 0 if due and d.has_time else None,
-        "people": chosen, "everyone": everyone, "desk": d.desk if d.who == "desk" and d.desk in {k.value for k in DESKS} else "",
+        "people": chosen, "everyone": everyone, "desk": d.desk if d.who == "desk" and d.desk in dict(listed(user.company_id)) else "",
     }
 
 

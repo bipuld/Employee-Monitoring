@@ -34,6 +34,9 @@ export const useWeather = () => useQuery({ queryKey: ['weather'], staleTime: 600
 export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: () => api<Summary>('/api/summary/') });
 export const useDashboard = (on: boolean) => useQuery({ queryKey: ['dashboard'], enabled: on, queryFn: () => api<Dashboard>('/api/dashboard/') });
 export const useDesks = () => useQuery({ queryKey: ['desks'], queryFn: () => api<Desk[]>('/api/desks/') });
+/** Name, change or remove a department. The people and tasks of a removed one go to `move_to`. */
+export const deskPath = (key = '', move_to = '') => `/api/desks/${key && `${key}/`}${move_to && `?move_to=${move_to}`}`;
+export const desksChanged = () => { tasksChanged(); again('people', 'chats', 'invitations'); };
 export const usePeople = () => useQuery({ queryKey: ['people'], queryFn: () => api<Person[]>('/api/people/') });
 export const usePerson = (id?: number | null) => usePeople().data?.find((p) => p.id === id);
 export const useNotices = () => useQuery({ queryKey: ['notices'], queryFn: () => api<Page<Notice> & { unread: number }>('/api/notifications/') });

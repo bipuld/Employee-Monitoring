@@ -72,7 +72,8 @@ function handle(m: Message) {
     case 'calendar':
       return calendarChanged()
     case 'company':
-      again('company', 'weather')
+      again('company', 'weather', 'people')
+      tasksChanged()
       return void api<User>('/api/me/').then(setUser, () => undefined)
     case 'mail':
       return again('mails', 'mail-state')

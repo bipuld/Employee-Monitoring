@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { Check, Copy, ListPlus, MailPlus, MessageSquare, Phone, RotateCw, Trash2, UserPlus, Video } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -6,12 +6,16 @@ import { useNavigate } from 'react-router-dom'
 import { Button, Field, IconButton, Loading, Sheet, TextField, Trouble, Who } from '../components/ui'
 import { ApiError, account, api, me, post, problem } from '../lib/api'
 import { startCall } from '../lib/calls'
-import { again, useInvitations, usePeople } from '../lib/queries'
+import { again, useDesks, useInvitations, usePeople } from '../lib/queries'
 import { newTask, toast } from '../lib/store'
 import { ago } from '../lib/time'
 import type { Invitation, Person, Role } from '../lib/types'
 
-const useRoles = () => useQuery({ queryKey: ['options'], queryFn: () => api<{ email: boolean; roles: { value: Role; label: string }[] }>('/api/auth/options/') }).data
+/** The owner, then the departments of the company. */
+function useRoles() {
+  const desks = useDesks().data
+  return desks && [{ value: 'owner' as Role, label: 'Owner (MD)', fixed: true }, ...desks]
+}
 /** Owners can assign any role, IT managers only non-manager roles. */
 const mayGive = (role: Role) => me()?.role === 'owner' || !['owner', 'it_manager'].includes(role)
 const fail = (e: unknown) => toast({ title: problem(e), tone: 'bad' })
@@ -53,7 +57,7 @@ export function Team() {
 function Row({ person: p }: { person: Person }) {
   const user = me()!
   const navigate = useNavigate()
-  const roles = useRoles()?.roles ?? []
+  const roles = useRoles() ?? []
   const [sure, setSure] = useState(false)
   const change = useMutation({
     mutationFn: (body: { role?: Role; is_active?: boolean }) => api(`/api/people/${p.id}/`, { method: 'PATCH', body }),
@@ -125,7 +129,7 @@ function Waiting({ invitation: i }: { invitation: Invitation }) {
 }
 
 export function Invite({ onClose }: { onClose: () => void }) {
-  const roles = useRoles()?.roles.filter((r) => r.value !== 'owner' && mayGive(r.value)) ?? []
+  const roles = useRoles()?.filter((r) => r.value !== 'owner' && mayGive(r.value)) ?? []
   const go = useMutation({
     mutationFn: (v: Record<string, string>) => post<Invitation>('/api/invitations/', { ...v, phone: account(v.phone) }),
     onSuccess: () => again('invitations'),
@@ -155,8 +159,8 @@ export function Invite({ onClose }: { onClose: () => void }) {
         <TextField label="Name" name="name" required autoFocus maxLength={100} error={e('name')} />
         <TextField label="Email" name="email" type="email" required error={e('email')} />
         <TextField label="Phone number, if you know it" name="phone" type="tel" error={e('phone')} />
-        <Field label="Role" error={e('role')} hint="The role decides which department they work at. IT managers also see the overview and can invite.">
-          {(id) => <select id={id} name="role" className="input" required defaultValue="reservation" key={roles.length}>{roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select>}
+        <Field label="Role" error={e('role')} hint="The role is their department. IT managers also see the overview and can invite. The owner adds departments under Departments.">
+          {(id) => <select id={id} name="role" className="input" required defaultValue={(roles.find((r) => !r.fixed) ?? roles[0])?.value} key={roles.length}>{roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select>}
         </Field>
         <Field label="Language of the email">{(id) => <select id={id} name="language" className="input" defaultValue="en"><option value="en">English</option><option value="ne">नेपाली</option></select>}</Field>
         {go.isError && !['name', 'email', 'phone', 'role'].some(e) && <p className="field-error" role="alert">{problem(go.error)}</p>}

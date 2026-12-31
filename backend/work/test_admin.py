@@ -62,7 +62,7 @@ class PanelTests(TestCase):
         self.assertEqual(self.client.get(f"/api/logo/{firm.logo}/")["Content-Type"], "image/png")
         self.client.post("/admin/core/invitation/add/", {"company": firm.pk, "name": "Dev", "email": "d@example.com", "phone": "", "role": "owner", "language": "en"})
         self.assertEqual(Invitation.objects.get(company=firm).role, "owner")
-        self.client.post(f"/admin/core/company/{firm.pk}/change/", {**body, "name": "Newer Co", "no_logo": "on", "users-TOTAL_FORMS": 0, "users-INITIAL_FORMS": 0})
+        self.client.post(f"/admin/core/company/{firm.pk}/change/", {**body, "name": "Newer Co", "no_logo": "on", "users-TOTAL_FORMS": 0, "users-INITIAL_FORMS": 0, "departments-TOTAL_FORMS": 0, "departments-INITIAL_FORMS": 0})
         firm.refresh_from_db()
         self.assertEqual((firm.name, firm.logo), ("Newer Co", ""))
 

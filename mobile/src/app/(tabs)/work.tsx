@@ -51,6 +51,13 @@ function Desks() {
           );
         })}
       </View>
+      {!!desk.about && <Txt tone="soft">{desk.about}</Txt>}
+      {user.role === 'owner' && (
+        <View style={{ flexDirection: 'row', gap: 9 }}>
+          <Button small icon="plus" title="Add a department" onPress={() => router.push('/department')} />
+          {!desk.fixed && <Button small icon="pencil-outline" title={`Change ${desk.label}`} onPress={() => router.push({ pathname: '/department', params: { key: desk.value } })} />}
+        </View>
+      )}
       <Desk key={desk.value} value={desk.value} label={desk.label} />
     </>
   );

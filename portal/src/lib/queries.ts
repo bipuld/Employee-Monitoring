@@ -22,6 +22,9 @@ export const useTask = (id: number | null) =>
 export const useSummary = () => useQuery({ queryKey: ['summary'], queryFn: () => api<Summary>('/api/summary/') })
 export const useDashboard = () => useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/api/dashboard/') })
 export const useDesks = () => useQuery({ queryKey: ['desks'], queryFn: () => api<Desk[]>('/api/desks/') })
+/** Name, change or remove a department. The people and tasks of a removed one go to `move_to`. */
+export const deskPath = (key = '', move_to = '') => `/api/desks/${key && `${key}/`}${move_to && `?move_to=${move_to}`}`
+export const desksChanged = () => { tasksChanged(); again('people', 'chats', 'invitations') }
 export const usePeople = () => useQuery({ queryKey: ['people'], queryFn: () => api<Person[]>('/api/people/') })
 export const usePerson = (id?: number | null) => usePeople().data?.find((p) => p.id === id)
 export const useInvitations = (on: boolean) => useQuery({ queryKey: ['invitations'], enabled: on, queryFn: () => api<Invitation[]>('/api/invitations/') })

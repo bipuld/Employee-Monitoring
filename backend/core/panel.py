@@ -10,7 +10,8 @@ from django.http import HttpResponse
 from django.utils import timezone
 
 from . import mail
-from .models import DESKS, Company, Invitation, User
+from . import departments
+from .models import Company, Invitation, User
 
 
 def companies(request):
@@ -73,7 +74,10 @@ def dashboard(request, context):
     top = max(1, *(d[k] for d in days for k in ("made", "done")))
     for d in days:
         d["made_part"], d["done_part"] = round(d["made"] / top * 100), round(d["done"] / top * 100)
-    desks = [{"value": d.value, "label": d.label, "open": opened.filter(desk=d.value).count(), "people": User.objects.filter(role=d.value, is_active=True, company__isnull=False).count()} for d in DESKS]
+    waiting = dict(opened.exclude(desk="").order_by().values_list("desk").annotate(n=Count("pk")))
+    staffed = dict(User.objects.filter(is_active=True, company__isnull=False).order_by().values_list("role").annotate(n=Count("pk")))
+    desks = [{"value": k, "label": name, "open": waiting.get(k, 0), "people": staffed.get(k, 0)} for k, name in departments.choices()]
+    desks = sorted(desks, key=lambda d: (-d["open"], -d["people"]))[:8]
     most = max(1, *(d["open"] for d in desks))
     for d in desks:
         d["part"] = round(d["open"] / most * 100)
