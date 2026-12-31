@@ -36,7 +36,7 @@ python live.py setup
 python live.py createsuperuser
 ```
 
-`setup` asks for the string from Neon and keeps it in `backend/.env.live`, which git ignores. `live.py` is `manage.py` for the live database: `shell`, `query`, `changepassword` and the rest. `python live.py` lists them. `manage.py` itself always means your own computer.
+`live.bat` in the main folder opens a window for these commands. `setup` asks for the string from Neon and keeps it in `backend/.env.live`, which git ignores. `live.py` is `manage.py` for the live database: `shell`, `query`, `changepassword` and the rest. `python live.py` lists them. `manage.py` itself always means your own computer.
 
 A company does not need this: people open the portal and choose *Start a new company*.
 
