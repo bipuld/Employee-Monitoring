@@ -131,7 +131,7 @@ export function Join() {
   const navigate = useNavigate()
   const invitation = useQuery({
     queryKey: ['invitation', token], retry: false, staleTime: Infinity,
-    queryFn: () => open<{ company: string; logo: string; role: Role; name: string; email: string; phone: string; role_name: string }>('/api/auth/invitation/', { token }),
+    queryFn: () => open<{ company: string; logo: string; role: Role; name: string; email: string; phone: string; role_name: string; app: string }>('/api/auth/invitation/', { token }),
   })
   const go = useMutation({
     mutationFn: (v: Record<string, string>) => open<Signed>('/api/auth/join/', { ...v, phone: account(v.phone), token }),
@@ -166,6 +166,7 @@ export function Join() {
         <TextField label="Choose a password" name="password" type="password" autoComplete="new-password" required minLength={8} error={e('password')} />
         {go.isError && !['name', 'username', 'phone', 'password'].some(e) && <p className="field-error" role="alert">{problem(go.error)}</p>}
         <Button kind="main" type="submit" busy={go.isPending}>Join the team</Button>
+        {i.app && <p className="field-hint">For your Android phone: <a href={i.app}>download the app</a>. Sign in there with this email address and your password.</p>}
       </form>
     </Door>
   )

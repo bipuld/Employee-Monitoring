@@ -41,10 +41,11 @@ Close that window afterwards, so nothing else you run touches the live data. A c
 
 ## 4. The Android app
 
-GitHub builds the app after every change in `mobile` and puts it under **Releases** as `staff-management.apk`. Open that page on the phone, download and install.
+GitHub builds the app after every push and puts it under **Releases** as `staff-management.apk`. Open that page on the phone, download and install.
 
 After step 2, tell the app where the server is: on GitHub, **Settings > Secrets and variables > Actions > Variables > New variable**, name `API_URL`, value for example `https://staff-management-system.onrender.com`. Then **Actions > Android app > Run workflow**. Without it, people type the address on the sign-in page.
 
+- **Invitations** contain the download link, set in `APP_DOWNLOAD_URL`. The link only works for staff while the repository is public. For a private one, put the file somewhere public and change the value.
 - **Signing.** Without a key of your own the app is signed with Expo's public test key, which is good for trying it, not for customers. Make a key once, keep it safe, and add the secrets `ANDROID_KEYSTORE` (the file in base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. The key and the file must have the same password. Phones then have to install the app anew one time.
 - **Notifications while the app is closed.** Alarms ring anyway, the phone keeps them itself. New tasks and messages need Firebase and an Expo project: run `npx eas-cli init` in `mobile`, add the Firebase key as Expo describes, and set `PUSH_ENABLED=1` on Render.
 - **iPhone** needs a paid Apple developer account.

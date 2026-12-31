@@ -1,13 +1,12 @@
 name: Android app
-# Builds the Expo app and puts the APK under Releases, ready to install on a phone.
+# After every push: builds the Expo app and puts the APK under Releases, ready to install on a phone.
 on:
   push:
     branches: [main]
-    paths: ["mobile/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 concurrency:
   group: android
-  cancel-in-progress: true
+  cancel-in-progress: false # the running build finishes first, then the newest push gets its turn
 
 jobs:
   apk:

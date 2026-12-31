@@ -22,6 +22,33 @@ You need Python 3.13 and Node.js LTS.
 | Phone app in the browser | http://localhost:8081 |
 | API, for administrators | http://localhost:8000/api/docs/ |
 
+### With your own commands
+
+Each in its own terminal, in PowerShell:
+
+```
+cd backend
+python manage.py runserver
+```
+
+`manage.py` uses the Python in `backend/venv` by itself. To activate it for `pip` and other commands: `.\venv\Scripts\Activate.ps1` in PowerShell, or `venv\Scripts\activate.bat` in the Command Prompt. PowerShell refuses scripts until you allow them for one window with `Set-ExecutionPolicy -Scope Process Bypass`.
+
+```
+cd portal
+npm.cmd run dev
+```
+
+```
+cd mobile
+npx.cmd expo start --web --port 8081
+```
+
+The portal is then at http://localhost:5173 and shows every change at once.
+
+### On an Android phone
+
+GitHub builds the app after every change. Open **Releases** of this repository on the phone and install `staff-management.apk`. Going live is described in [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ### The first sign-in
 
 - **A company:** open the portal and choose *Start a new company*. You become its owner.

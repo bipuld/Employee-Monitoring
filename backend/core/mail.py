@@ -39,6 +39,12 @@ TEXT = {
 }
 
 
+APP = {
+    "en": ("Work on your phone too", "Download the Android app, then sign in with this email address and your new password.", "Download the app"),
+    "ne": ("फोनमा पनि काम गर्नुहोस्", "एन्ड्रोइड एप डाउनलोड गर्नुहोस्, अनि यो इमेल र आफ्नो नयाँ पासवर्डले साइन इन गर्नुहोस्।", "एप डाउनलोड गर्नुहोस्"),
+}
+
+
 def works():
     """Someone has proven an address with a code from here. Until then nobody is locked out by a key that may be wrong."""
     from .models import User
@@ -64,7 +70,7 @@ def person(user, company=""):
 TILES = ("#ddd4ff", "#c3f0d7", "#c9e3ff", "#ffe699", "#ffd2d9")
 
 
-def page(language, subject, head, body, foot, code="", button="", link="", who=None):
+def page(language, subject, head, body, foot, code="", button="", link="", who=None, app=()):
     """The look of the app, in the old kind of HTML that every mail program understands."""
     e, base = escape, settings.PUBLIC_URL
     font = "font-family:Onest,'Segoe UI',Roboto,Helvetica,Arial,'Noto Sans Devanagari',sans-serif"
@@ -86,6 +92,12 @@ def page(language, subject, head, body, foot, code="", button="", link="", who=N
         act = (
             f'<tr><td style="padding:24px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#2f6bff" style="border-radius:30px"><a href="{e(link)}" style="display:block;padding:18px 20px;{font};font-size:17px;font-weight:700;color:#ffffff;text-decoration:none">{e(button)}</a></td></tr></table>'
             f'<p style="margin:14px 0 0;{font};font-size:12px;line-height:1.5;color:#5c646c;word-break:break-all">{e(link)}</p></td></tr>'
+        )
+    if app:
+        title, how, press, where = app
+        act += (
+            f'<tr><td style="padding:24px 32px 0"><div style="background:#f2f3f5;border-radius:24px;padding:18px 20px;{font}"><div style="font-size:16px;font-weight:700;color:#14171a">{e(title)}</div>'
+            f'<div style="padding:4px 0 10px;font-size:14px;line-height:1.5;color:#5c646c">{e(how)}</div><a href="{e(where)}" style="font-size:15px;font-weight:700;color:#2f6bff">{e(press)}</a></div></td></tr>'
         )
     return (
         f'<!doctype html><html lang="{e(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><title>{e(subject)}</title></head>'
@@ -117,8 +129,9 @@ def attempt(to, kind, language="en", link="", who=None, **words):
     words = {k: " ".join(str(v).split())[:120] for k, v in words.items()}  # nobody can add lines to a header
     subject, head, body, button, foot = (part.format(**words) for part in text[kind])
     code = words.get("code", "")
-    plain = "\n\n".join(filter(None, [head, body, code, link, foot]))
-    html = page(language, subject, head, body, foot, code, button, link, who)
+    app = (*APP.get(language, APP["en"]), settings.APP_DOWNLOAD_URL) if kind == "invite" and settings.APP_DOWNLOAD_URL else ()
+    plain = "\n\n".join(filter(None, [head, body, code, link, *app[:2], *app[3:], foot]))
+    html = page(language, subject, head, body, foot, code, button, link, who, app)
     try:
         if settings.BREVO_API_KEY:
             _brevo(to, subject, plain, html)

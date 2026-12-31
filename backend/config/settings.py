@@ -264,6 +264,8 @@ TURN_SECRET = os.environ.get("TURN_SECRET", "")
 SPARROW_SMS_TOKEN = os.environ.get("SPARROW_SMS_TOKEN", "")
 # This server's address, for the pictures in emails. Render says it by itself.
 PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL", "")).rstrip("/")
+# Where staff download the Android app. Written in every invitation; empty leaves it out.
+APP_DOWNLOAD_URL = os.environ.get("APP_DOWNLOAD_URL", "").strip()
 # Email, see core/mail.py. For Gmail: your address and an app password, never the normal one.
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))

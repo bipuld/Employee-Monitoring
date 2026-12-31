@@ -278,7 +278,7 @@ class InvitationOpenView(APIView):
     @extend_schema(request=inline_serializer("InvitationToken", {"token": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
     def post(self, request):
         i = by_token(request.data.get("token"))
-        return Response({"company": i.company.name, "logo": logo_url(i.company), "country": i.company.country, "name": i.name, "email": i.email, "phone": i.phone, "role": i.role, "role_name": i.get_role_display(), "language": i.language})
+        return Response({"company": i.company.name, "logo": logo_url(i.company), "country": i.company.country, "name": i.name, "email": i.email, "phone": i.phone, "role": i.role, "role_name": i.get_role_display(), "language": i.language, "app": settings.APP_DOWNLOAD_URL})
 
 
 class JoinView(APIView):

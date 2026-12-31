@@ -139,12 +139,21 @@ class Invites(APITestCase):
         self.assertEqual(self.join(token, phone="9822222222").status_code, 400)  # once only
         self.assertNotIn(token, Invitation.objects.get().fingerprint)
 
+    @override_settings(**MAIL, APP_DOWNLOAD_URL="https://files.example.com/app.apk")
+    def test_the_invitation_says_where_the_app_is(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.invite(self.owner)
+        mail = outbox.outbox[0]
+        self.assertIn("https://files.example.com/app.apk", mail.body)
+        self.assertIn('href="https://files.example.com/app.apk"', mail.alternatives[0][0])
+
     @override_settings(**MAIL)
     def test_by_email(self):
         with self.captureOnCommitCallbacks(execute=True):
             r = self.invite(self.owner)
         self.assertEqual(r.data["link"], "")
         self.assertIn("Ticket reservation", outbox.outbox[0].body)
+        self.assertNotIn("Android", outbox.outbox[0].body)
         self.assertNotIn("chalak", (outbox.outbox[0].subject + outbox.outbox[0].alternatives[0][0]).lower())
         token = re.search(r"/join#(\S+)", outbox.outbox[0].body)[1]
         self.assertTrue(self.join(token).data["user"]["email_verified"])
