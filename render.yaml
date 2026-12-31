@@ -1,22 +1,21 @@
+# The website and server on Render. The database is on Neon. See docs/DEPLOY.md.
 services:
   - type: web
     name: staff-management-system
     runtime: docker
-    plan: starter
+    region: singapore # the nearest to Nepal; cannot be changed later
+    plan: free # sleeps after 15 quiet minutes; 0.5c-512mb never sleeps
     numInstances: 1
     healthCheckPath: /healthz
+    autoDeployTrigger: checksPass # only what passed the tests on GitHub goes live
     envVars:
       - key: SECRET_KEY
         generateValue: true
-      - key: DATABASE_URL
+      - key: DATABASE_URL # Neon
         sync: false
-      - key: BREVO_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: PUSH_ENABLED
+      - key: DATABASE_RESTS # saves the free hours of Neon
         value: "1"
-      - key: NUM_PROXIES
-        value: "1"
+      - key: BREVO_API_KEY # sends the invitations; the free plan blocks Gmail
+        sync: false
+      - key: EMAIL_FROM # the sender confirmed at Brevo
+        sync: false

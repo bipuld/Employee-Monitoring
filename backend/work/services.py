@@ -387,6 +387,22 @@ def repeat(task, now=None):
 # --- By the clock (work/tasks.py) ---
 
 
+def next_ring(now=None):
+    """When ring() has something to do again, as far as is known now."""
+    now = now or timezone.now()
+    tasks, times = Task.objects.all(), []
+    for found, field, wait in (
+        (tasks.open().filter(alarm=A.SET), "alarm_at", timedelta()),
+        (tasks.filter(alarm=A.RINGING), "alarm_at", timedelta(minutes=RING_MINUTES)),
+        (tasks.open().filter(late_told=False), "due_at", LATE_AFTER),
+        (tasks.open().filter(group=True, next=None).exclude(repeat=Task.Repeat.NONE), "due_at", timedelta()),
+    ):
+        first = found.filter(**{f"{field}__gt": now - wait}).order_by(field).values_list(field, flat=True).first()
+        if first:
+            times.append(first + wait)
+    return min(times, default=None)
+
+
 def ring(now=None):
     """Rings what is due, gives up on what nobody answered, and says once that a task is late."""
     now = now or timezone.now()

@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import accounts, mail
+from . import accounts, mail, rest
 from .live import make_ticket, tell_many
 from .models import CompanyLogo, PushDevice, User
 from .serializers import CompanySerializer, NotificationSerializer, RegisterSerializer, UserSerializer, check_password, picture
@@ -318,8 +318,10 @@ class LiveTicketView(APIView):
 
 
 def healthz(request):
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT 1")
+    if not rest.database_known():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        rest.database_answered()
     return JsonResponse({"ok": True, "app": "karya"})
 
 

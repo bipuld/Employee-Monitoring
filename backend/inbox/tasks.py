@@ -5,12 +5,15 @@ from django.utils import timezone
 @shared_task
 def look():
     """Every two minutes, see CELERY_BEAT_SCHEDULE. Each mailbox on its own, so a slow one does not hold up the others."""
-    from core import jobs
+    from core import jobs, rest
 
     from .models import MailAccount
 
+    if rest.pausing("mail"):
+        return
     for pk in MailAccount.objects.filter(broken=False, user__is_active=True).values_list("pk", flat=True):
         jobs.run(look_one, pk, expires=110)
+    rest.done("mail")
 
 
 @shared_task

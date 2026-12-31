@@ -1,21 +1,61 @@
-# Going live with Render and Neon
+# Going live with Neon and Render
 
-One server process is enough for a small company, and needs no Redis.
+## 1. Database: Neon
 
-1. **Neon:** make a project and copy the connection string. Use the direct one, without `-pooler`.
-2. **Render:** New > Blueprint, choose this repository. `render.yaml` describes the service.
-3. Render asks for the values that are not in the code. Type them there, never into a file:
+1. Sign up at neon.com and make a project. Region: **AWS Asia Pacific (Singapore)**.
+2. Press **Connect**, switch **Connection pooling** off and copy the connection string.
+
+The free plan gives 100 CU-hours a month, about 400 hours at the smallest size. `DATABASE_RESTS=1` in `render.yaml` lets the database sleep while nobody works. If the hours still run out, Neon stops the project until the next month or until you upgrade. The free plan holds 1 GB, photos and files included.
+
+## 2. Server and portal: Render
+
+1. Sign up at render.com with GitHub.
+2. **New > Blueprint**, choose this repository. Render reads `render.yaml`.
+3. Type the values it asks for, there and nowhere else:
    - `DATABASE_URL`: the string from Neon
-   - `BREVO_API_KEY` and `EMAIL_FROM`: for invitations and codes. Render's free plan blocks the usual mail ports, so an email service that works over HTTPS is needed.
-   - `ANTHROPIC_API_KEY`: optional, for the assistant
-4. Render makes `SECRET_KEY` itself. Keep a copy of it, mailboxes are encrypted with it.
-5. When it is up, open the service's Shell and run `python manage.py createsuperuser`. Where there is no Shell, run the same on your own computer with `DATABASE_URL` set to Neon for that one command.
+   - `BREVO_API_KEY` and `EMAIL_FROM`: from a free account at brevo.com, for invitations and codes. Both can stay empty, then you copy the invitation links yourself.
+4. Apply. The portal opens at the address that Render shows.
+5. Keep a copy of the `SECRET_KEY` that Render made. The passwords of connected mailboxes are encrypted with it.
+
+More values can be added under **Environment**: `ANTHROPIC_API_KEY` for the assistant, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` for a domain of your own. All are explained in `backend/.env.example`.
+
+What the free plan of Render means:
+
+- It sleeps after 15 minutes without visitors, and the next visit takes about a minute. While it sleeps, the server sends no reminders and reads no mailboxes. Alarms already saved on a phone still ring.
+- It blocks the ports of Gmail, so invitations go through Brevo, and staff can read their company mailbox in the app but not send from it.
+- It has no shell.
+
+To leave it, write `plan: 0.5c-512mb` in `render.yaml`. For full speed in the background also remove `DATABASE_RESTS`.
+
+## 3. The first administrator
+
+Run this on your own computer, in `backend`, with the string from Neon typed in place of the dots. It writes to the live database.
+
+```
+.\venv\Scripts\Activate.ps1
+$env:DATABASE_URL = "..."
+python manage.py createsuperuser
+```
+
+Close that window afterwards, so nothing else you run touches the live data. A company does not need this: people open the portal and choose *Start a new company*.
+
+## 4. The Android app
+
+GitHub builds the app after every change in `mobile` and puts it under **Releases** as `staff-management.apk`. Open that page on the phone, download and install.
+
+After step 2, tell the app where the server is: on GitHub, **Settings > Secrets and variables > Actions > Variables > New variable**, name `API_URL`, value for example `https://staff-management-system.onrender.com`. Then **Actions > Android app > Run workflow**. Without it, people type the address on the sign-in page.
+
+- **Signing.** Without a key of your own the app is signed with Expo's public test key, which is good for trying it, not for customers. Make a key once, keep it safe, and add the secrets `ANDROID_KEYSTORE` (the file in base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. The key and the file must have the same password. Phones then have to install the app anew one time.
+- **Notifications while the app is closed.** Alarms ring anyway, the phone keeps them itself. New tasks and messages need Firebase and an Expo project: run `npx eas-cli init` in `mobile`, add the Firebase key as Expo describes, and set `PUSH_ENABLED=1` on Render.
+- **iPhone** needs a paid Apple developer account.
+
+## Every later change
+
+Push to `main`. GitHub runs the tests on PostgreSQL and starts the server the way Render does. Only when that passes, Render puts it live.
 
 ## Good to know
 
-- A free service on Render sleeps when nobody uses it. While it sleeps there are no reminders, late notices or weather. For daily work choose a plan that stays on.
 - Keep one instance. More than one needs `REDIS_URL`.
 - Photos and files are kept in the database, so watch its size.
-- Neon keeps a short history. Make backups of your own with `pg_dump` as well.
+- Make backups of your own with `pg_dump`.
 - Calls between some mobile networks need a TURN server: `TURN_URL` and `TURN_SECRET`.
-- Phone app: put the address of the server into `mobile/src/lib/config.ts` through `EXPO_PUBLIC_API_URL`, then build it.

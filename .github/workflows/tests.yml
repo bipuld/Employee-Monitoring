@@ -1,0 +1,64 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    defaults: { run: { working-directory: backend } }
+    env:
+      DEBUG: "1"
+      DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: backend/requirements.txt }
+      - run: pip install -r requirements.txt
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test --parallel 2
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci --no-fund --no-audit
+      - run: npm run typecheck
+
+  live:
+    name: The server as on Render
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t server .
+      - name: Start it and open the pages
+        run: |
+          docker run -d --name server --network host -e SECRET_KEY="$(openssl rand -hex 32)" -e PORT=8000 \
+            -e ALLOWED_HOSTS=staff.example.test -e DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres server
+          for i in $(seq 60); do curl -sf http://localhost:8000/healthz && break; sleep 1; done
+          for page in / /admin/login/ /static/core/panel.css; do
+            curl -sSf -o /dev/null -w "$page %{http_code}\n" -H "Host: staff.example.test" -H "X-Forwarded-Proto: https" "http://localhost:8000$page"
+          done
+      - if: failure()
+        run: docker logs server

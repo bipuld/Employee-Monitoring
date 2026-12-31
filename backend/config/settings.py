@@ -70,6 +70,10 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
     CSRF_TRUSTED_ORIGINS.append("https://" + os.environ["RENDER_EXTERNAL_HOSTNAME"])
+# For free cloud databases, see core/rest.py.
+DATABASE_RESTS = env_bool("DATABASE_RESTS")
+# On Render everything comes through Cloudflare, which writes the address of the visitor itself.
+BEHIND_CLOUDFLARE = env_bool("BEHIND_CLOUDFLARE", bool(os.environ.get("RENDER")))
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_EXPOSE_HEADERS = ["Content-Disposition"]
@@ -98,6 +102,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "core.middleware.HealthCheck",
+    "core.middleware.ClientAddress",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -135,6 +140,8 @@ if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
     DATABASES["default"].setdefault("OPTIONS", {}).update(
         {"transaction_mode": "IMMEDIATE", "timeout": 20}
     )
+elif "-pooler." in (DATABASES["default"].get("HOST") or ""):
+    DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True  # Neon's shared connections cannot keep them
 
 # Redis carries live updates between server processes. Without it everything
 # still works, as long as only one server process runs (local development).
@@ -207,7 +214,7 @@ REST_FRAMEWORK = {
         "media": "600/hour",
             },
     # How many proxies sit in front of the server, so rate limits see real clients.
-    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "0")),
+    "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "1" if BEHIND_CLOUDFLARE else "0")),
 }
 
 SIMPLE_JWT = {
