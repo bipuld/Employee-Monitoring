@@ -56,16 +56,43 @@ jobs:
         env: { POSTGRES_PASSWORD: test }
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      redis:
+        image: redis:8
+        ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t server .
       - name: Start it and open the pages
         run: |
           docker run -d --name server --network host -e SECRET_KEY="$(openssl rand -hex 32)" -e PORT=8000 \
-            -e ALLOWED_HOSTS=staff.example.test -e DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres server
+            -e REDIS_URL=redis://localhost:6379 -e ALLOWED_HOSTS=staff.example.test -e DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres server
           for i in $(seq 60); do curl -sf http://localhost:8000/healthz && break; sleep 1; done
           for page in / /admin/login/ /static/core/panel.css; do
             curl -sSf -o /dev/null -w "$page %{http_code}\n" -H "Host: staff.example.test" -H "X-Forwarded-Proto: https" "http://localhost:8000$page"
           done
+      - name: Jobs and cache go through Redis
+        run: |
+          docker exec -i server python - <<'PY'
+          import os, time
+          os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
+          import django
+          django.setup()
+          from datetime import timedelta
+          from django.core.cache import cache
+          from django.utils import timezone
+          from core.models import EmailCode
+          from core.tasks import tidy
+
+          cache.set("ci", 1, 60)
+          assert cache.get("ci") == 1 and cache._local.get("ci") is None
+          EmailCode.objects.create(email="old@example.com", purpose="register", code_hash="x")
+          EmailCode.objects.update(created_at=timezone.now() - timedelta(days=3))
+          tidy.delay()  # the worker inside the server has to pick this up
+          for _ in range(40):
+              if not EmailCode.objects.exists():
+                  break
+              time.sleep(0.5)
+          assert not EmailCode.objects.exists()
+          PY
       - if: failure()
         run: docker logs server

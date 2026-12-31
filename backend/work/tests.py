@@ -129,7 +129,8 @@ class TodayAndWeek(Base):
         self.assertEqual(next(p for p in board["people"] if p["id"] == self.call.pk)["late"], 1)
         self.assertEqual(next(d for d in board["desks"] if d["value"] == "reservation")["open"], 1)
         self.assertEqual(len(board["attention"]), 2)
-        self.as_(self.call).post(f"/api/tasks/{t}/status/", {"status": "done"}, format="json")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.as_(self.call).post(f"/api/tasks/{t}/status/", {"status": "done"}, format="json")
         self.assertEqual(self.as_(self.owner).get("/api/dashboard/").data["days"][-1]["done"], 1)
         self.assertEqual(self.as_(self.call).get("/api/dashboard/").status_code, 403)
 

@@ -143,8 +143,8 @@ if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
 elif "-pooler." in (DATABASES["default"].get("HOST") or ""):
     DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True  # Neon's shared connections cannot keep them
 
-# Redis carries live updates between server processes. Without it everything
-# still works, as long as only one server process runs (local development).
+# Redis holds the cache, the job queue and the live updates. Without it all three
+# live in memory, which only works with a single server process (local development).
 REDIS_URL = os.environ.get("REDIS_URL", "")
 if REDIS_URL:
     CHANNEL_LAYERS = {
@@ -156,16 +156,19 @@ if REDIS_URL:
     }
     CACHES = {
         "default": {
-            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "BACKEND": "core.cache.SafeRedisCache",
             "LOCATION": REDIS_URL,
+            "KEY_PREFIX": "sms",
+            "OPTIONS": {"socket_connect_timeout": 1, "socket_timeout": 2, "health_check_interval": 30},
         }
     }
 else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
-# Celery, see core/jobs.py. Without CELERY_BROKER_URL the web process runs the jobs itself.
-CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "") or "memory://"
-CELERY_INSIDE = CELERY_BROKER_URL == "memory://" and "test" not in sys.argv
+# Celery, see core/jobs.py. WORKER_INSIDE=0 is for a separate worker process.
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "") or REDIS_URL or "memory://"
+CELERY_INSIDE = "test" not in sys.argv and (CELERY_BROKER_URL == "memory://" or env_bool("WORKER_INSIDE", not os.environ.get("CELERY_BROKER_URL")))
+WORKER_THREADS = int(os.environ.get("WORKER_THREADS", "") or (8 if REDIS_URL else 4))
 CELERY_TASK_ALWAYS_EAGER = "test" in sys.argv
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_TASK_SOFT_TIME_LIMIT = None if CELERY_INSIDE else 120
@@ -174,6 +177,8 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_CONNECTION_MAX_RETRIES = None  # keep trying after a Redis restart
+CELERY_BROKER_POOL_LIMIT = 4  # the free Redis plan allows 50 connections
 CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0, "interval_max": 0.2}
 # Polling interval of the in-memory queue. Not used with Redis.
 CELERY_BROKER_TRANSPORT_OPTIONS = {"polling_interval": 0.1} if CELERY_BROKER_URL == "memory://" else {"socket_connect_timeout": 2, "visibility_timeout": 7200}
@@ -186,6 +191,9 @@ CELERY_BEAT_SCHEDULE = {
 }
 AUTH_USER_MODEL = "core.User"
 AUTHENTICATION_BACKENDS = ["core.accounts.LockingBackend"]
+# Scrypt is as strong as PBKDF2 at Django's settings but faster on a small server.
+# Old hashes stay valid and are converted at the next sign-in.
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.ScryptPasswordHasher", "django.contrib.auth.hashers.PBKDF2PasswordHasher"]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
      "OPTIONS": {"user_attributes": ("username", "phone", "name")}},

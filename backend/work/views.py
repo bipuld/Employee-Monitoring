@@ -15,6 +15,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.cache import remembered
 from core.models import DESKS, User
 from core.notify import notify
 from core.views import IsManager, IsMember
@@ -24,6 +25,7 @@ from .models import Comment, Step, Task
 from .serializers import CommentSerializer, NewTaskSerializer, StepSerializer, TaskDetailSerializer, TaskSerializer
 
 S = Task.Status
+CACHE_SECONDS = 20  # any change to a task or a person clears it earlier
 
 
 class Pages(PageNumberPagination):
@@ -334,10 +336,13 @@ class DesksView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        return Response(remembered("desks", request.user, CACHE_SECONDS, lambda: self.count(request)))
+
+    def count(self, request):
         company = request.user.company_id
         people = dict(User.objects.filter(company=company, is_active=True).order_by().values_list("role").annotate(n=Count("id")))
         load = dict(Task.objects.filter(company=company).open().exclude(desk="").order_by().values_list("desk").annotate(n=Count("id")))
-        return Response([{"value": d.value, "label": d.label, "people": people.get(d.value, 0), "open": load.get(d.value, 0)} for d in DESKS])
+        return [{"value": d.value, "label": d.label, "people": people.get(d.value, 0), "open": load.get(d.value, 0)} for d in DESKS]
 
 
 class SummaryView(APIView):
@@ -347,16 +352,19 @@ class SummaryView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        return Response(remembered("summary", request.user, CACHE_SECONDS, lambda: self.count(request)))
+
+    def count(self, request):
         me, now, today = request.user, timezone.now(), timezone.localdate()
         first = services.week_of(today, me.company)
         start, tomorrow = services.start_of(today, me.company), services.start_of(today + timedelta(days=1), me.company)
         week, over = services.start_of(first, me.company), services.start_of(first + timedelta(days=7), me.company)
         rows = Task.objects.seen_by(me).filter(mine(me))
-        return Response(rows.aggregate(
+        return rows.aggregate(
             today=Count("id", filter=Q(status__in=Task.OPEN, due_at__lt=tomorrow)), late=Count("id", filter=Q(status__in=Task.OPEN, due_at__lt=now)),
             week=Count("id", filter=Q(status__in=Task.OPEN, due_at__gte=week, due_at__lt=over)), open=Count("id", filter=Q(status__in=Task.OPEN)),
             done_today=Count("id", filter=Q(status=S.DONE, done_at__gte=start)), done_week=Count("id", filter=Q(status=S.DONE, done_at__gte=week)),
-        ))
+        )
 
 
 class DashboardView(APIView):
@@ -366,6 +374,9 @@ class DashboardView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
+        return Response(remembered("dashboard", request.user, CACHE_SECONDS, lambda: self.count(request)))
+
+    def count(self, request):
         company, now, today = request.user.company, timezone.now(), timezone.localdate()
         since = services.start_of(today - timedelta(days=6), company)
         start, tomorrow = services.start_of(today, company), services.start_of(today + timedelta(days=1), company)
@@ -386,7 +397,7 @@ class DashboardView(APIView):
         done = dict(rows.filter(status=S.DONE, done_at__gte=since).annotate(d=TruncDate("done_at")).values_list("d").annotate(n=Count("id")))
         days = [today - timedelta(days=i) for i in range(6, -1, -1)]
         look = counted(Task.objects.filter(company=company, private=False, part_of=None).open()).filter(Q(due_at__lt=now) | Q(status=S.BLOCKED) | Q(priority=3)).order_by("-priority", "due_at")[:8]
-        return Response({
+        return {
             "totals": totals,
             "days": [{"day": d, "made": made.get(d, 0), "done": done.get(d, 0)} for d in days],
             "desks": [{"value": d.value, "label": d.label, **desks.get(d.value, none)} for d in DESKS],
@@ -395,4 +406,4 @@ class DashboardView(APIView):
                 for u in company.users.filter(is_active=True).order_by("name")
             ],
             "attention": TaskSerializer(look, many=True, context={"request": request}).data,
-        })
+        }

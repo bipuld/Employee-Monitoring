@@ -4,11 +4,16 @@ Three kinds of rules: a fixed day of a Nepali month, a fixed day of an English m
 The government publishes its list for one year at a time. For a year in LISTED the dates here were compared with
 it (days/tests.py); for every other year they are calculated and shown as expected.
 """
+import hashlib
 from datetime import date, timedelta
 from functools import lru_cache
+from pathlib import Path
+
+from django.core.cache import cache
 
 from . import bs, sky
 
+VERSION = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]  # new rules, new cache entries
 LISTED = {2083}  # Nepal Gazette, part 5, volume 75, number 67, 18 Falgun 2082
 ALL, SOME = "all", "some"  # who has the day off
 
@@ -97,7 +102,16 @@ def _row(key, title, title_ne, day, off, who, year, sure=False):
 
 @lru_cache(16)
 def of_year(year):
-    """All festivals of a Nepali year, sorted by date."""
+    """All festivals of a Nepali year. Cached, because the astronomy takes a while on a small server."""
+    key = f"festivals:{VERSION}:{year}"
+    found = cache.get(key)
+    if found is None:
+        found = _calculate(year)
+        cache.set(key, found, 30 * 24 * 3600)
+    return found
+
+
+def _calculate(year):
     first, last = bs.to_ad(year, 1, 1), bs.to_ad(year, 12, bs.month_length(year, 12))
     settled = year <= bs.SETTLED + 1
     out = [_row(k, en, ne, bs.to_ad(year, *at), off, who, year, settled) for k, en, ne, at, off, who in SOLAR]

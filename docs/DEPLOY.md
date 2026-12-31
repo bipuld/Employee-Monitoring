@@ -19,6 +19,18 @@ The free plan gives 100 CU-hours a month, about 400 hours at the smallest size. 
 
 More values can be added under **Environment**: `ANTHROPIC_API_KEY` for the assistant, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` for a domain of your own. All are explained in `backend/.env.example`.
 
+### Redis and Celery
+
+`render.yaml` also creates a free Redis (Render calls it Key Value). It holds:
+
+- the **Celery queue**: emails, push messages, alarms, reminders and mailbox checks, run by 8 worker threads inside the server
+- the **cache**: dashboard figures, desks, festivals, weather and sign-in limits
+- the **live updates** between open portals and apps
+
+If the server was made by hand and not from the Blueprint: **New > Key Value**, plan Free, region Singapore, policy `volatile-lru`. Copy its **Internal URL** into `REDIS_URL` of the server. A workspace can have one free Redis. It keeps nothing on disk, so queued jobs are lost if Redis itself restarts. The server keeps working without it.
+
+Render has no free plan for a separate worker. On a paid plan, add a worker with the same settings that runs `celery -A config worker -B`, and set `WORKER_INSIDE=0` on both. `DATABASE_RESTS` then has to be removed.
+
 What the free plan of Render means:
 
 - It sleeps after 15 minutes without visitors, and the next visit takes about a minute. While it sleeps, the server sends no reminders and reads no mailboxes. Alarms already saved on a phone still ring.
@@ -60,7 +72,7 @@ Push to `main`. GitHub runs the tests on PostgreSQL and starts the server the wa
 
 ## Good to know
 
-- Keep one instance. More than one needs `REDIS_URL`.
+- Keep one instance while the worker runs inside the server, or the schedule runs twice.
 - Photos and files are kept in the database, so watch its size.
 - Make backups of your own with `pg_dump`.
 - Calls between some mobile networks need a TURN server: `TURN_URL` and `TURN_SECRET`.

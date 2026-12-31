@@ -5,8 +5,6 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core import signing
-from django.contrib.auth.hashers import check_password as same
-from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -18,7 +16,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import mail
+from . import codes, mail
 from .models import MANAGERS, Company, EmailCode, Invitation, User
 from .regions import REGIONS, clean_phone
 from .notify import notify
@@ -60,8 +58,8 @@ def send_code(email, purpose, language, user=None):
         oldest = fresh.order_by("-created_at")[CODES_AN_HOUR - 1].created_at
         wait = max(1, round((oldest + timedelta(hours=1) - timezone.now()).total_seconds() / 60))
         raise ValidationError({"email": [f"Too many codes for this address. Try again in {wait} min, or use another one."], "wait": [str(wait)]})
-    code = f"{secrets.randbelow(10**6):06d}"
-    entry = EmailCode.objects.create(email=email, purpose=purpose, user=user, code_hash=make_password(code))
+    code = codes.make()
+    entry = EmailCode.objects.create(email=email, purpose=purpose, user=user, code_hash=codes.hashed(code, email))
     ticket = signing.dumps(entry.pk, salt=TICKET)
     # Tell existing users by email instead of in the response, to avoid account enumeration.
     if purpose == "register" and owner_of(email):
@@ -80,7 +78,7 @@ def use_code(email, purpose, code, user=None):
         good = False
         if entry and not entry.used and entry.tries < CODE_TRIES:
             entry.tries += 1
-            good = entry.used = same(str(code or "").strip(), entry.code_hash)
+            good = entry.used = codes.matches(code, email, entry.code_hash)
             entry.save(update_fields=["tries", "used"])
     if not good:
         raise ValidationError({"email_code": ["This code is wrong or too old."]})

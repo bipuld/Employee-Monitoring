@@ -9,6 +9,8 @@ services:
     healthCheckPath: /healthz
     autoDeployTrigger: checksPass # only what passed the tests on GitHub goes live
     envVars:
+      - key: REDIS_URL # cache, job queue and live updates
+        fromService: { type: keyvalue, name: staff-management-redis, property: connectionString }
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL # Neon
@@ -21,3 +23,11 @@ services:
         sync: false
       - key: EMAIL_FROM # the sender confirmed at Brevo
         sync: false
+
+  - type: keyvalue # Redis
+    name: staff-management-redis
+    region: singapore
+    plan: free # 25 MB, 50 connections, kept in memory only
+    ipAllowList: [] # only reachable from our own services
+    maxmemoryPolicy: volatile-lru # drops old cache entries when full, never queued jobs
+    persistenceMode: off

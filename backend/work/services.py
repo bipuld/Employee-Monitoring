@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from core.cache import changed
 from core.live import tell_many
 from core.models import MANAGERS, User
 from core.notify import notify
@@ -30,6 +31,7 @@ def audience(task):
 
 def show(task, also=(), gone=False):
     """Push the task to connected clients. `also` holds ids that could see it before."""
+    changed(task.company_id)
     ids = {u.pk for u in audience(task)} | {i for i in also if i}
     tell_many((i, {"type": "task", "id": task.pk, "gone": gone}) for i in ids)
 

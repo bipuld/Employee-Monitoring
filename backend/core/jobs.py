@@ -2,10 +2,11 @@
 
 Two modes, using the same tasks:
 
-- In-process: without CELERY_BROKER_URL the web process runs its own worker threads.
+- In-process: the web process runs its own worker threads (default).
   No extra services needed, good for development and single-process hosting.
-  Queued jobs are lost when the process stops.
-- Worker: with CELERY_BROKER_URL (Redis), run `celery -A config worker -B` separately.
+  With REDIS_URL the queue is kept in Redis and survives a restart of the server.
+  Without it, queued jobs are lost when the process stops.
+- Worker: with REDIS_URL and WORKER_INSIDE=0, run `celery -A config worker -B` separately.
 """
 import logging
 import threading
@@ -15,7 +16,6 @@ from django.conf import settings
 from kombu.exceptions import OperationalError
 
 log = logging.getLogger(__name__)
-THREADS = 4
 _lock = threading.Lock()
 _inside = None
 
@@ -32,7 +32,7 @@ def start():
 
         current_app.loader.import_default_modules()
         worker = current_app.WorkController(
-            hostname="inside@sms", pool="threads", concurrency=THREADS, loglevel="WARNING", quiet=True,
+            hostname="inside@sms", pool="threads", concurrency=settings.WORKER_THREADS, loglevel="WARNING", quiet=True,
             without_heartbeat=True, without_mingle=True, without_gossip=True, optimization="fair",
         )
         _inside = threading.Thread(target=worker.start, name="celery", daemon=True)

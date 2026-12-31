@@ -14,7 +14,6 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.backends import ModelBackend
-from django.contrib.auth.hashers import check_password, make_password
 from django.core import signing
 from django.core.cache import cache
 from django.db import transaction
@@ -22,7 +21,7 @@ from django.utils import timezone
 
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from . import mail
+from . import codes, mail
 from .models import ResetCode, User
 
 log = logging.getLogger(__name__)
@@ -148,8 +147,8 @@ def forgot(user):
 
 
 def new_code(user):
-    code = f"{secrets.randbelow(10**6):06d}"
-    ResetCode.objects.create(user=user, code_hash=make_password(code))
+    code = codes.make()
+    ResetCode.objects.create(user=user, code_hash=codes.hashed(code, user.pk))
     return code
 
 
@@ -169,7 +168,7 @@ def use_code(user, code):
         if entry and not entry.used and entry.tries < CODE_TRIES:
             entry.tries += 1
             entry.save(update_fields=["tries"])
-            if check_password(code, entry.code_hash):
+            if codes.matches(code, user.pk, entry.code_hash):
                 return entry.user
     if not user.is_active or not user.totp_on:
         return None

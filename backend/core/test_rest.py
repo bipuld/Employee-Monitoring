@@ -1,8 +1,8 @@
-from datetime import timedelta
+import time
+from datetime import datetime, timedelta, timezone as tz
 from unittest.mock import patch
 
 from django.test import Client, TestCase, override_settings
-from django.utils import timezone
 
 from core import rest
 from core.models import Company, User
@@ -14,7 +14,8 @@ from work.tasks import ring
 @override_settings(DATABASE_RESTS=True)
 class DatabaseRests(TestCase):
     def setUp(self):
-        self.now = timezone.now().timestamp()
+        # Start right after a time slot begins, so the result does not depend on the time of day.
+        self.now = (time.time() // rest.LONGEST + 1) * rest.LONGEST + 1
         clock = patch("core.rest.time.time", side_effect=lambda: self.now)
         clock.start()
         self.addCleanup(clock.stop)
@@ -49,7 +50,7 @@ class DatabaseRests(TestCase):
     def test_wakes_for_the_next_alarm(self):
         company = Company.objects.create(name="One")
         user = User.objects.create_user(username="a", password="x", company=company)
-        soon = timezone.now() + timedelta(seconds=rest.BUSY + 60)
+        soon = datetime.fromtimestamp(self.now, tz.utc) + timedelta(seconds=rest.BUSY + 60)
         Task.objects.create(company=company, title="Call", assignee=user, created_by=user, due_at=soon, alarm_at=soon, alarm=Task.Alarm.SET)
         self.assertEqual(services.next_ring(), soon)
         with patch("core.rest.LONGEST", 10**6):

@@ -27,7 +27,9 @@ flowchart LR
 - **Companies stay apart.** Every query starts from the company of the person who asks. Something from another company answers 404, as if it did not exist.
 - **Sign-in** gives a short access token and a longer refresh token. A new password signs out all other devices. Ten wrong passwords lock an account for 15 minutes.
 - **Live updates.** One WebSocket for each open portal or app. A change in the database sends a small message, and the screens fetch what changed.
-- **Background work** runs inside the server process. With `CELERY_BROKER_URL`, a separate worker does it.
+- **Background work** is done by Celery threads inside the server process, or by a separate worker with `WORKER_INSIDE=0`.
+- **Redis** (`REDIS_URL`) holds the queue, the cache and the live updates. Without it all three live in memory. If it goes down, the cache falls back to memory and jobs run in a thread.
+- **Cached figures** are kept for 20 seconds for each person. `core.cache.changed()` drops them when a task or a person of the company changes.
 - **A group task** is one task with a part for each person. The group is finished when every part is finished. People who join a company later also get the open tasks for all staff.
 - **The assistant** sees no private tasks, messages or email. It only suggests; a person saves.
 
