@@ -5,25 +5,28 @@ import { Linking, Pressable, View } from 'react-native';
 
 import { fieldOf } from '@/components/Door';
 import { Body, Button, Card, Empty, Face, Field, Icon, IconButton, Loading, Pick, Section, Trouble, Txt, Wrong } from '@/components/ui';
-import { ApiError, api, me, problem } from '@/lib/api';
+import { ApiError, api, problem } from '@/lib/api';
 import { MAIL_WAIT, again, cache, useMailState, useMails, type Folder } from '@/lib/queries';
 import { toast } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 import { ago } from '@/lib/time';
 import type { MailHead, MailState } from '@/lib/types';
 
+const ELSEWHERE = 'New emails for this address go to another service, so this mailbox may only hold old ones. Your web host can change that.';
+
 export default function Mail() {
   const { data, error, refetch } = useMailState();
   if (!data) return error ? <Trouble retry={() => void refetch()} /> : <Loading />;
-  if (!data.domain) return <Empty icon="email-outline" title="Email is not set up yet">{me()?.role === 'owner' ? 'Write your company\'s email domain in the portal, under Settings.' : 'The owner first writes the company\'s email domain in Settings.'}</Empty>;
   return data.connected && !data.broken ? <Box state={data} /> : <Connect state={data} />;
 }
 
 function Connect({ state }: { state: MailState }) {
-  const google = state.provider === 'google';
   const [address, setAddress] = useState(state.address);
   const [password, setPassword] = useState('');
-  const joined = (s: MailState) => { setPassword(''); cache.setQueryData(['mail-state'], s); again('mails'); toast({ title: 'Your mailbox is connected', tone: 'good' }); };
+  const [server, setServer] = useState('');
+  const [byHand, setByHand] = useState(false);
+  const gmail = /@(gmail|googlemail)\.com$/i.test(address.trim());
+  const joined = (s: MailState) => { setPassword(''); cache.setQueryData(['mail-state'], s); again('mails'); toast(s.elsewhere ? { title: 'Your webmail is connected', body: ELSEWHERE } : { title: 'Your mailbox is connected', tone: 'good' }, s.elsewhere ? 20000 : undefined); };
   // Google's page opens in the browser, which then opens the app again with a code that counts once.
   const back = useLocalSearchParams<{ code?: string; state?: string; refused?: string }>();
   const ask = useMutation({ mutationFn: () => api<{ url: string }>('/api/mail/google/', { method: 'POST', body: { app: true } }), onSuccess: ({ url }) => void Linking.openURL(url) });
@@ -34,40 +37,36 @@ function Connect({ state }: { state: MailState }) {
     used.current = back.code;
     finish.mutate({ code: back.code, state: back.state ?? '' });
   });
-  const [byPassword, setByPassword] = useState(false);
   const go = useMutation({
-    mutationFn: () => api<MailState>('/api/mail/', { method: 'POST', body: { address: address.trim(), password }, wait: MAIL_WAIT }),
+    mutationFn: () => api<MailState>('/api/mail/', { method: 'POST', body: { address: address.trim(), password, server: server.trim() }, wait: MAIL_WAIT }),
     onSuccess: joined,
   });
   const e = (f: string) => fieldOf(go.error, f);
   return (
     <Body>
-      <Txt size={27} weight={800}>{state.broken ? 'Connect your mailbox again' : 'Open your company email here'}</Txt>
+      <Txt size={27} weight={800}>{state.broken ? 'Connect your mailbox again' : 'Open your email here'}</Txt>
       {state.broken && <Wrong>The mail server no longer lets us in.</Wrong>}
       <Txt tone="soft">Only you can read it. The owner and your colleagues cannot, and no email is copied into Staff Management System.</Txt>
-      {state.google && (
-        <>
-          <Button kind="main" icon="google" title="Continue with Google" busy={ask.isPending || finish.isPending} onPress={() => ask.mutate()} />
-          <Txt size={14} tone="soft">{`Sign in on Google's page with your address that ends with @${state.domain}, and tick the box for Gmail. No app password is needed. You can take it back at any time.`}</Txt>
-          {(ask.isError || finish.isError) && <Wrong>{problem(ask.error ?? finish.error)}</Wrong>}
-          {!!back.refused && !finish.isError && <Wrong>You did not agree on Google's page, so nothing was connected.</Wrong>}
-          {!byPassword && <Button small kind="quiet" title="Use an app password instead" onPress={() => setByPassword(true)} />}
-        </>
-      )}
-      {(!state.google || byPassword) && <>
-      {google && (
+      <Field label="Email" value={address} onChangeText={setAddress} autoCapitalize="none" keyboardType="email-address" placeholder={`you@${state.domain || 'yourcompany.com'}`} hint="Webmail, Gmail, Zoho, Yahoo or another one. The mail server is found by itself." error={e('address')} />
+      {gmail && (
         <Card>
-          <Txt>1. Switch on 2-step verification in your Google account, if it is off.</Txt>
-          <Txt>2. Make an app password named Staff Management System.</Txt>
+          <Txt>Google does not take your usual password here. Switch on 2-step verification, make an app password and paste its 16 letters below.</Txt>
           <Button small icon="open-in-new" title="Open Google app passwords" onPress={() => void Linking.openURL('https://myaccount.google.com/apppasswords')} />
-          <Txt>3. Paste its 16 letters below. Your usual Google password does not work here.</Txt>
         </Card>
       )}
-      <Field label="Company email" value={address} onChangeText={setAddress} autoCapitalize="none" keyboardType="email-address" placeholder={`you@${state.domain}`} hint={`It ends with @${state.domain}.`} error={e('address')} />
-      <Field label={google ? 'App password' : 'Email password'} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="off" hint="It is kept encrypted, and only used to open your mailbox." error={e('password')} />
-      {go.isError && !e('address') && !e('password') && <Wrong>{problem(go.error)}</Wrong>}
-      <Button kind="main" title="Connect mailbox" busy={go.isPending} disabled={!address.trim() || !password} onPress={() => go.mutate()} />
-      </>}
+      <Field label={gmail ? 'Google app password' : 'Email password'} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="off" hint={gmail ? 'It is kept encrypted.' : 'For webmail, the same password as on the webmail page. It is kept encrypted.'} error={e('password')} />
+      {byHand || e('server') ? <Field label="Mail server (optional)" value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} placeholder="mail.yourcompany.com" hint="The IMAP server. Your web host can tell you." error={e('server')} /> : null}
+      {go.isError && !e('address') && !e('password') && !e('server') && <Wrong>{problem(go.error)}</Wrong>}
+      <Button kind="main" title={go.isPending ? 'Looking for your mail server' : 'Connect mailbox'} busy={go.isPending} disabled={!address.trim() || !password} onPress={() => go.mutate()} />
+      {!byHand && !e('server') && <Button small kind="quiet" title="Write the server myself" onPress={() => setByHand(true)} />}
+      {state.google && (
+        <>
+          <Button icon="google" title="Continue with Google" busy={ask.isPending || finish.isPending} onPress={() => ask.mutate()} />
+          <Txt size={14} tone="soft">For Gmail and Google Workspace. Sign in on Google's page and tick the box for Gmail, no password is needed here. You can take it back at any time.</Txt>
+          {(ask.isError || finish.isError) && <Wrong>{problem(ask.error ?? finish.error)}</Wrong>}
+          {!!back.refused && !finish.isError && <Wrong>You did not agree on Google's page, so nothing was connected.</Wrong>}
+        </>
+      )}
     </Body>
   );
 }

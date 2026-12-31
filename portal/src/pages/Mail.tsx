@@ -1,36 +1,31 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ImageOff, Inbox, ListPlus, Mail as MailIcon, MailOpen, Paperclip, PenLine, Reply, ReplyAll, Search, Send, Sparkles, Star, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 
 import { Button, Empty, Face, IconButton, Loading, Pick, Sheet, TextField, Trouble } from '../components/ui'
-import { ApiError, api, me, problem } from '../lib/api'
+import { ApiError, api, problem } from '../lib/api'
 import { again, cache, draftTask, useAi } from '../lib/queries'
 import { newTask, toast } from '../lib/store'
 import { ago } from '../lib/time'
 import type { MailFull, MailHead, MailPage, MailState } from '../lib/types'
 
 type Folder = 'inbox' | 'sent' | 'trash'
+const ELSEWHERE = 'New emails for this address go to another service, so this mailbox may only hold old ones. Your web host can change that.'
 const WAIT = 60000 // a mail server far away takes its time
 const useMailState = () => useQuery({ queryKey: ['mail-state'], queryFn: () => api<MailState>('/api/mail/') })
 
 export function Mail() {
   const { data, error, refetch } = useMailState()
   if (!data) return <div className="mail-pad">{error ? <Trouble retry={() => void refetch()} /> : <Loading />}</div>
-  if (!data.domain)
-    return (
-      <div className="mail-pad">
-        <Empty icon={MailIcon} title="Email is not set up yet">
-          {me()?.role === 'owner' ? <>Write your company's email domain, such as yourcompany.com, in <Link to="/settings" className="link">Settings</Link>. Then everyone can open their own mailbox here.</> : 'The owner first writes the company\'s email domain in Settings.'}
-        </Empty>
-      </div>
-    )
   return data.connected && !data.broken ? <Box state={data} /> : <Connect state={data} />
 }
 
+const PUBLIC_GOOGLE = /@(gmail|googlemail)\.com$/i
+
 function Connect({ state }: { state: MailState }) {
   const [params, set] = useSearchParams()
-  const joined = (s: MailState) => { cache.setQueryData(['mail-state'], s); again('mails'); toast({ title: 'Your mailbox is connected', tone: 'good' }) }
+  const joined = (s: MailState) => { cache.setQueryData(['mail-state'], s); again('mails'); toast(s.elsewhere ? { title: 'Your webmail is connected', body: ELSEWHERE } : { title: 'Your mailbox is connected', tone: 'good' }, s.elsewhere ? 20000 : undefined) }
   const ask = useMutation({
     mutationFn: () => api<{ url: string }>('/api/mail/google/', { method: 'POST', body: {} }),
     onSuccess: ({ url }) => location.assign(url),
@@ -46,7 +41,9 @@ function Connect({ state }: { state: MailState }) {
     finish.mutate({ code, state: params.get('state') ?? '' })
     set({}, { replace: true })
   })
-  const google = state.provider === 'google'
+  const [address, setAddress] = useState(state.address)
+  const [byHand, setByHand] = useState(false)
+  const gmail = PUBLIC_GOOGLE.test(address.trim())
   const go = useMutation({
     mutationFn: (body: object) => api<MailState>('/api/mail/', { method: 'POST', body, wait: WAIT }),
     onSuccess: joined,
@@ -59,34 +56,35 @@ function Connect({ state }: { state: MailState }) {
   return (
     <div className="mail-pad">
       <div className="page page-narrow">
-        <header className="page-head"><h1>{state.broken ? 'Connect your mailbox again' : 'Open your company email here'}</h1></header>
+        <header className="page-head"><h1>{state.broken ? 'Connect your mailbox again' : 'Open your email here'}</h1></header>
         <section className="box">
           {state.broken && <p className="field-error">The mail server no longer lets us in.</p>}
           <p className="lead">Only you can read it. The owner and your colleagues cannot, and no email is copied into Staff Management System.</p>
+          <form className="form" onSubmit={save}>
+            <TextField label="Email" name="address" type="email" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder={`you@${state.domain || 'yourcompany.com'}`} hint="Webmail, Gmail, Zoho, Yahoo or another one. The mail server is found by itself." error={wrong('address')} />
+            <TextField label={gmail ? 'Google app password' : 'Email password'} name="password" type="password" autoComplete="off" required error={wrong('password')} hint={gmail ? 'Google does not take your usual password here.' : 'For webmail, the same password as on the webmail page. It is kept encrypted.'} />
+            {gmail && (
+              <ol className="how">
+                <li>Switch on 2-step verification in your Google account, if it is off.</li>
+                <li>Open <a className="link" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google app passwords</a> and make one.</li>
+                <li>Paste its 16 letters above.</li>
+              </ol>
+            )}
+            {(byHand || wrong('server')) && <TextField label="Mail server (optional)" name="server" placeholder="mail.yourcompany.com" hint="The IMAP server. Your web host can tell you." error={wrong('server')} />}
+            {go.isError && !wrong('address') && !wrong('password') && !wrong('server') && <p className="field-error" role="alert">{problem(go.error)}</p>}
+            <footer>
+              {!byHand && !wrong('server') && <Button type="button" kind="quiet" onClick={() => setByHand(true)}>Write the server myself</Button>}
+              <Button kind="main" type="submit" busy={go.isPending}>{go.isPending ? 'Looking for your mail server' : 'Connect mailbox'}</Button>
+            </footer>
+          </form>
           {state.google && (
             <div className="form">
-              <Button kind="main" icon={MailIcon} busy={ask.isPending || finish.isPending} onClick={() => ask.mutate()}>Continue with Google</Button>
-              <p className="field-hint">Sign in on Google's page with your address that ends with @{state.domain}, and tick the box for Gmail. No app password is needed. You can take it back at any time.</p>
+              <Button icon={MailIcon} busy={ask.isPending || finish.isPending} onClick={() => ask.mutate()}>Continue with Google</Button>
+              <p className="field-hint">For Gmail and Google Workspace. Sign in on Google's page and tick the box for Gmail, no password is needed here. You can take it back at any time.</p>
               {(ask.isError || finish.isError) && <p className="field-error" role="alert">{problem(ask.error ?? finish.error)}</p>}
               {refused && !finish.isError && <p className="field-error" role="alert">You did not agree on Google's page, so nothing was connected.</p>}
             </div>
           )}
-          <details open={!state.google} className={state.google ? 'history' : 'plain'}>
-          {state.google && <summary>Use an app password instead</summary>}
-          {google && (
-            <ol className="how">
-              <li>Switch on 2-step verification in your Google account, if it is off.</li>
-              <li>Open <a className="link" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">Google app passwords</a> and make one named Staff Management System.</li>
-              <li>Paste the 16 letters below. Your usual Google password does not work here.</li>
-            </ol>
-          )}
-          <form className="form" onSubmit={save}>
-            <TextField label="Company email" name="address" type="email" required defaultValue={state.address} placeholder={`you@${state.domain}`} hint={`It ends with @${state.domain}.`} error={wrong('address')} />
-            <TextField label={google ? 'App password' : 'Email password'} name="password" type="password" autoComplete="off" required error={wrong('password')} hint="It is kept encrypted, and only used to open your mailbox." />
-            {go.isError && !wrong('address') && !wrong('password') && <p className="field-error" role="alert">{problem(go.error)}</p>}
-            <footer><Button kind={state.google ? undefined : 'main'} type="submit" busy={go.isPending}>Connect mailbox</Button></footer>
-          </form>
-          </details>
         </section>
       </div>
     </div>

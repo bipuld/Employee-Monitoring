@@ -13,7 +13,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from core.models import Company, Notification, User
 
-from . import box, google, tasks
+from . import box, google, servers, tasks
 from .models import MailAccount
 
 
@@ -97,14 +97,16 @@ class Mail(APITestCase):
         p = patch("inbox.box.dial", return_value=self.server)
         self.dial = p.start()
         self.addCleanup(p.stop)
+        q = patch("inbox.servers.receivers", return_value=["smtp.google.com"]), patch("inbox.servers.public_address", side_effect=lambda host: host)
+        for one in q:
+            one.start()
+            self.addCleanup(one.stop)
         return self.as_(user).post("/api/mail/", {"address": user.email, "password": "abcd efgh ijkl mnop", **body}, format="json")
 
-    def test_only_the_company_domain_can_be_connected(self):
+    def test_any_address_can_be_connected(self):
         self.assertEqual(self.as_(self.resa).get("/api/mail/").data["address"], "resa@office.example")
-        self.assertEqual(self.connect(address="resa@gmail.com").status_code, 400)
-        self.assertEqual(self.connect(address="x@evil-office.example").status_code, 400)
-        self.assertEqual(MailAccount.objects.count(), 0)
-        self.assertTrue(self.connect().data["connected"])
+        self.assertTrue(self.connect(address="resa@gmail.com").data["connected"])
+        self.assertEqual(self.dial.call_args.args[:2], ("imap.gmail.com", "resa@gmail.com"))
 
     def test_the_password_is_not_readable_and_not_given_back(self):
         r = self.connect()
@@ -113,7 +115,7 @@ class Mail(APITestCase):
         self.assertEqual(box.unseal(row.secret), "abcdefghijklmnop")
 
     def test_a_wrong_password_is_not_kept(self):
-        with patch("inbox.box.dial", side_effect=box.MailProblem("refused", "No.")):
+        with patch("inbox.box.dial", side_effect=box.MailProblem("refused", "No.")), patch("inbox.servers.receivers", return_value=[]), patch("inbox.servers.public_address", side_effect=lambda host: host):
             r = self.as_(self.resa).post("/api/mail/", {"address": "resa@office.example", "password": "x"}, format="json")
         self.assertEqual((r.status_code, MailAccount.objects.count()), (400, 0))
 
@@ -148,7 +150,7 @@ class Mail(APITestCase):
 
     def test_a_reply_goes_out_from_the_own_address(self):
         self.connect()
-        with patch("inbox.box.smtplib.SMTP_SSL") as smtp:
+        with patch("inbox.box.SmtpSecure") as smtp:
             server = smtp.return_value.__enter__.return_value
             server.send_message.return_value = {}
             r = self.as_(self.resa).post("/api/mail/send/", {"to": ["desk@airline.example"], "subject": "Re: Fare\r\nBcc: x@y.example", "text": "Please book.", "folder": "inbox", "uid": 1}, format="json")
@@ -175,24 +177,19 @@ class Mail(APITestCase):
         self.assertTrue(self.as_(self.resa).get("/api/mail/").data["broken"])
         self.assertEqual(self.as_(self.resa).get("/api/mail/list/").data["code"], "reconnect")
 
-    def test_leaving_or_another_domain_removes_the_password(self):
+    def test_leaving_removes_the_password(self):
         self.connect()
         self.connect(self.owner)
         self.resa.is_active = False
         self.resa.save(update_fields=["is_active"])
         self.assertEqual(MailAccount.objects.get().user, self.owner)
         self.assertEqual(self.as_(self.owner).patch("/api/company/", {"email_domain": "@New.Example"}, format="json").data["email_domain"], "new.example")
-        self.assertEqual(MailAccount.objects.count(), 0)
+        self.assertEqual(MailAccount.objects.count(), 1)  # a mailbox can be anywhere
 
     def test_the_domain_is_set_by_the_owner_and_never_a_public_one(self):
         self.assertEqual(self.as_(self.resa).patch("/api/company/", {"email_domain": "x.example"}, format="json").status_code, 403)
         for bad in ("gmail.com", "localhost", "10.0.0.1", "a b.com", "-x.com"):
             self.assertEqual(self.as_(self.owner).patch("/api/company/", {"email_domain": bad}, format="json").status_code, 400, bad)
-
-    def test_our_own_host_must_be_public(self):
-        self.company.mail_provider = "own"
-        with patch("inbox.box.socket.getaddrinfo", return_value=[(0, 0, 0, "", ("192.168.1.5", 993))]), self.assertRaises(box.MailProblem):
-            box.hosts(self.company)
 
 
 def id_token(address, sure=True):
@@ -252,9 +249,9 @@ class WithGoogle(APITestCase):
         self.assertEqual(self.finish(self.resa, "made-up").status_code, 400)
         self.assertFalse(self.call.called or MailAccount.objects.exists())
 
-    def test_only_a_confirmed_address_of_the_company(self):
+    def test_only_a_confirmed_address_with_permission(self):
         state = self.begin(self.resa)["state"]
-        for extra in ({"address": "resa@gmail.com"}, {"address": "resa@other-office.example"}, {"sure": False}, {"scope": ""}):
+        for extra in ({"sure": False}, {"scope": ""}):
             self.assertEqual(self.finish(self.resa, state, **extra).status_code, 400, extra)
         self.assertFalse(MailAccount.objects.exists())
 
@@ -279,3 +276,62 @@ class WithGoogle(APITestCase):
     def test_not_offered_without_a_client(self):
         self.assertFalse(self.as_(self.resa).get("/api/mail/").data["google"])
         self.assertEqual(self.as_(self.resa).post("/api/mail/google/").status_code, 400)
+
+
+class FindTheServer(APITestCase):
+    """Which servers are tried for an address, in which order, and with what password."""
+
+    def tries(self, address, receives=(), works=(), refuses=(), at=None, server=""):
+        log = []
+
+        def dial(host, address, password="", **kwargs):
+            log.append((host, password))
+            if host in works:
+                return FakeServer()
+            raise box.MailProblem("refused" if host in refuses else "unreachable", "No.")
+
+        with patch("inbox.servers.receivers", return_value=list(receives)), patch("inbox.servers.public_address", side_effect=at or (lambda host: host)), patch("inbox.box.dial", side_effect=dial):
+            try:
+                return box.connect(address, "ab cd", server), log
+            except box.MailProblem as e:
+                return e, log
+
+    def test_gmail(self):
+        found, log = self.tries("a@gmail.com", works=["imap.gmail.com"])
+        self.assertEqual((found, log), (("imap.gmail.com", "smtp.gmail.com", False), [("imap.gmail.com", "abcd")]))
+        self.assertIn("app password", self.tries("a@gmail.com", refuses=["imap.gmail.com"])[0].detail)
+
+    def test_webmail_of_a_web_host(self):
+        found, log = self.tries("a@firm.example", ["firm.example"], works=["mail.firm.example"])
+        self.assertEqual((found, log), (("mail.firm.example", "mail.firm.example", False), [("mail.firm.example", "ab cd")]))
+
+    def test_a_domain_with_google_and_webmail(self):
+        found, log = self.tries("a@firm.example", ["smtp.google.com"], works=["mail.firm.example"], refuses=["imap.gmail.com"])
+        self.assertEqual(found, ("mail.firm.example", "mail.firm.example", True))  # and new mail goes to Google
+        self.assertEqual([h for h, _ in log], ["imap.gmail.com", "mail.firm.example"])
+
+    def test_a_wrong_password_names_both_ways(self):
+        said = self.tries("a@firm.example", ["smtp.google.com"], refuses=["imap.gmail.com", "mail.firm.example"])[0].detail
+        self.assertIn("webmail page", said)
+        self.assertIn("Google", said)
+
+    def test_the_same_server_is_asked_once(self):
+        _, log = self.tries("a@firm.example", ["firm.example"], refuses=["mail.firm.example"], at=lambda host: "203.0.113.1")
+        self.assertEqual(len(log), 1)
+
+    def test_microsoft_and_unknown(self):
+        self.assertIn("Microsoft", self.tries("a@outlook.com")[0].detail)
+        self.assertEqual(self.tries("a@firm.example")[0].code, "unreachable")
+
+    def test_a_server_written_by_hand(self):
+        found, log = self.tries("a@firm.example", server="box.host.example", works=["box.host.example"])
+        self.assertEqual((found[0], [h for h, _ in log]), ("box.host.example", ["box.host.example"]))
+
+    def test_never_the_inner_network(self):
+        for inner in ("127.0.0.1", "10.0.0.5", "169.254.169.254", "::1"):
+            with patch("inbox.servers.socket.getaddrinfo", return_value=[(0, 0, 0, "", (inner, 993))]), patch("inbox.box.socket.create_connection") as wire:
+                self.assertIsNone(servers.public_address("mail.firm.example"))
+                self.assertRaises(OSError, box.open_socket, "mail.firm.example", 993, 5)
+                self.assertFalse(wire.called)
+        for bad in ("localhost", "127.0.0.1", "a b.example", "http://x.example", "x.example:22", "x.example/a"):
+            self.assertIsNone(servers.NAME.fullmatch(bad), bad)

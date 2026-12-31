@@ -96,7 +96,7 @@ export interface TaskInput {
 /** Unsaved task suggestion from the assistant. */
 export interface Draft { title: string; notes: string; steps: string[]; priority: number; due_at: string | null; alarm_before: number | null; people: number[]; everyone: boolean; desk: string }
 
-export interface MailState { domain: string; provider: string; google: boolean; address: string; connected: boolean; broken: boolean; checked_at: string | null }
+export interface MailState { domain: string; google: boolean; server: string; elsewhere?: boolean; address: string; connected: boolean; broken: boolean; checked_at: string | null }
 export interface MailPerson { name: string; address: string }
 export interface MailHead { uid: number; from: MailPerson; to: MailPerson[]; subject: string; date: string | null; seen: boolean; star: boolean; files: boolean }
 export interface MailPage { messages: MailHead[]; more: number | null }

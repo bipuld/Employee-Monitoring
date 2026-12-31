@@ -82,7 +82,7 @@ Staff cannot register themselves. The owner invites them by email, and the invit
 - **Nepali calendar** (Bikram Sambat 2000 to 2090) with festivals, public holidays and company events. Everyone is reminded.
 - **Overview** for the owner: time, date in both calendars, weather at the office, open and late work, and progress.
 - **Messages** with photos, files, voice and video calls.
-- **Company mail:** staff with an address at the company's domain read and write their own mail in the app. With Google they only sign in, without an app password. Nobody else can, the owner included.
+- **Company mail:** staff open their own mailbox in the app with its address and password, be it webmail, Gmail, Zoho or another one. The mail server is found by itself. With Google they can also sign in without a password. Nobody else can, the owner included.
 - **Assistant** (optional): makes tasks out of a sentence and sums up the day. See `.env.example`.
 
 There is no tracking of where staff are.

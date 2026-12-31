@@ -34,7 +34,7 @@ Render has no free plan for a separate worker. On a paid plan, add a worker with
 What the free plan of Render means:
 
 - It sleeps after 15 minutes without visitors, and the next visit takes about a minute. While it sleeps, the server sends no reminders and reads no mailboxes. Alarms already saved on a phone still ring.
-- It blocks the ports of Gmail, so invitations go through Brevo. Staff who connected their mailbox with an app password can read it in the app but not send from it. With **Continue with Google** (below) they can do both.
+- It blocks the ports of Gmail, so invitations go through Brevo. Staff who connected their mailbox with a password, webmail included, can read it in the app but not send from it. With **Continue with Google** (below) they can do both.
 - It has no shell.
 
 To leave it, write `plan: 0.5c-512mb` in `render.yaml`. For full speed in the background also remove `DATABASE_RESTS`.
@@ -68,9 +68,15 @@ Staff only see the sign-in page. They come in through the invitation: accept it,
 - **Notifications while the app is closed.** Alarms ring anyway, the phone keeps them itself. New tasks and messages need Firebase and an Expo project: run `npx eas-cli init` in `mobile`, add the Firebase key as Expo describes, and set `PUSH_ENABLED=1` on Render.
 - **iPhone** needs a paid Apple developer account.
 
-## Company mail without app passwords
+## Mailboxes
 
-With this, staff press **Continue with Google** and agree on Google's page. Without it they need an app password. It is set up once, for all companies on this server.
+Staff write their email address and its password, and the server finds the mail server (`backend/inbox/servers.py`). It works with the webmail of a web host (cPanel and others), Zoho, Yahoo, iCloud and Gmail. Yahoo, iCloud and Gmail want an app password instead of the usual one. Microsoft (Outlook, Hotmail, Microsoft 365) no longer takes passwords from other programs, so it does not work.
+
+A domain can have webmail and still receive its new mail somewhere else, for example at Google. Then the webmail opens but stays without new emails, and the app says so. The MX record of the domain decides.
+
+### Continue with Google
+
+With this, staff with Gmail or Google Workspace agree on Google's page and write no password. Without it they need an app password. It is set up once, for all companies on this server.
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) with an administrator account of the company and make a project.
 2. **APIs & Services > Library**: enable **Gmail API**. The app sends through it.

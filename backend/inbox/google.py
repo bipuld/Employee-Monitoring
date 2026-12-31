@@ -36,7 +36,7 @@ def back_url(request):
 def ask_url(user, back, app, address=""):
     return f"{ASK}?" + urllib.parse.urlencode({
         "client_id": settings.GOOGLE_CLIENT_ID, "redirect_uri": back, "response_type": "code", "scope": f"openid email {MAIL}",
-        "access_type": "offline", "prompt": "consent", "hd": user.company.email_domain, "state": signing.dumps([user.pk, bool(app)], salt=SALT),
+        "access_type": "offline", "prompt": "consent", "state": signing.dumps([user.pk, bool(app)], salt=SALT),
         **({"login_hint": address} if address else {}),
     })
 

@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 
 from core.views import IsMember
 
-from . import box, google
+from . import box, google, servers
 from .models import MailAccount
 
 FOLDERS = ["inbox", "sent", "trash"]
@@ -55,39 +55,40 @@ class ConnectView(MailView):
 
     def state(self, user):
         row, domain = MailAccount.objects.filter(user=user).first(), user.company.email_domain
-        mine = (user.email or "") if domain and (user.email or "").endswith(f"@{domain}") else ""
+        mine = user.email or ""
         return Response({
-            "domain": domain, "provider": user.company.mail_provider, "address": row.address if row else mine,
-            "google": user.company.mail_provider == "google" and google.ready(), "connected": bool(row), "broken": bool(row and row.broken), "checked_at": row.checked_at if row else None,
+            "domain": domain, "address": row.address if row else mine,
+            "google": google.ready(), "server": row.imap_host if row else "", "connected": bool(row), "broken": bool(row and row.broken), "checked_at": row.checked_at if row else None,
         })
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         return self.state(request.user)
 
-    @extend_schema(request=inline_serializer("MailConnect", {"address": serializers.EmailField(), "password": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
+    @extend_schema(request=inline_serializer("MailConnect", {"address": serializers.EmailField(), "password": serializers.CharField(), "server": serializers.CharField(required=False)}), responses=OpenApiTypes.OBJECT)
     def post(self, request):
-        user, company = request.user, request.user.company
-        if not company.email_domain:
-            raise ValidationError({"address": ["The owner has not set the company's email domain yet."]})
+        """Connect any mailbox with its address and password. The server is found from the address."""
         address = serializers.EmailField(max_length=254).run_validation(request.data.get("address")).lower()
         password = serializers.CharField(max_length=200, trim_whitespace=False).run_validation(request.data.get("password"))
-        if address.rpartition("@")[2] != company.email_domain:
-            raise ValidationError({"address": [f"Only addresses that end with @{company.email_domain}."]})
-        if company.mail_provider == "google":
-            password = password.replace(" ", "")  # Google shows it in four groups
+        server = str(request.data.get("server") or "").strip().lower()
+        if server and not servers.NAME.fullmatch(server):
+            raise ValidationError({"server": ["A name such as mail.yourcompany.com."]})
         try:
-            box.hang_up(box.dial(company, address, password))
+            imap, smtp, elsewhere = box.connect(address, password, server)
         except box.MailProblem as e:
-            raise ValidationError({"password": [e.detail]}) from e
-        self.keep(user, address, "password", password)
-        return self.state(user)
+            raise ValidationError({"password" if e.code == "refused" else "server": [e.detail]}) from e
+        google_app = imap == servers.KNOWN["google"][0][0]
+        self.keep(request.user, address, "password", password.replace(" ", "") if google_app else password, imap, smtp)
+        answer = self.state(request.user)
+        # The domain also has a mailbox at another service, and that one gets the new mail.
+        answer.data["elsewhere"] = elsewhere
+        return answer
 
-    def keep(self, user, address, kind, secret):
+    def keep(self, user, address, kind, secret, imap, smtp):
         box.forget(user.pk)
         try:
             with transaction.atomic():
-                MailAccount.objects.update_or_create(user=user, defaults={"address": address, "kind": kind, "secret": box.seal(secret), "broken": False, "last_uid": 0, "validity": 0, "checked_at": timezone.now()})
+                MailAccount.objects.update_or_create(user=user, defaults={"address": address, "kind": kind, "imap_host": imap, "smtp_host": smtp, "secret": box.seal(secret), "broken": False, "last_uid": 0, "validity": 0, "checked_at": timezone.now()})
         except IntegrityError as e:  # twice at the same moment
             raise ValidationError({"detail": "Try again."}) from e
 
@@ -118,28 +119,25 @@ class GoogleView(ConnectView):
 
     @extend_schema(request=inline_serializer("GoogleAsk", {"app": serializers.BooleanField(required=False)}), responses=OpenApiTypes.OBJECT)
     def post(self, request):
-        company, user = request.user.company, request.user
-        if not google.ready() or company.mail_provider != "google" or not company.email_domain:
-            raise ValidationError({"detail": "Signing in with Google is not set up for this company."})
-        known = MailAccount.objects.filter(user=user).values_list("address", flat=True).first() or user.email or ""
-        hint = known if known.endswith(f"@{company.email_domain}") else ""
+        user = request.user
+        if not google.ready():
+            raise ValidationError({"detail": "Signing in with Google is not set up on this server."})
+        hint = MailAccount.objects.filter(user=user).values_list("address", flat=True).first() or user.email or ""
         return Response({"url": google.ask_url(user, google.back_url(request), request.data.get("app") is True, hint)})
 
     @extend_schema(request=inline_serializer("GoogleCode", {"code": serializers.CharField(), "state": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
     def put(self, request):
-        user, company = request.user, request.user.company
+        user = request.user
         text = serializers.CharField(max_length=2000)
         code, state = text.run_validation(request.data.get("code")), google.read_state(text.run_validation(request.data.get("state")))
         if not state or state[0] != user.pk:
             raise ValidationError({"detail": "This took too long, or it was begun by someone else. Try again."})
-        if not google.ready() or company.mail_provider != "google" or not company.email_domain:
-            raise ValidationError({"detail": "Signing in with Google is not set up for this company."})
+        if not google.ready():
+            raise ValidationError({"detail": "Signing in with Google is not set up on this server."})
         address, keep, token = google.finish(code, google.back_url(request))
-        if address.rpartition("@")[2] != company.email_domain:
-            google.give_back(box.seal(keep))
-            raise ValidationError({"detail": f"You chose {address}. Choose your address that ends with @{company.email_domain}."})
-        box.hang_up(box.dial(company, address, token=token))
-        self.keep(user, address, "google", keep)
+        imap, smtp = servers.KNOWN["google"][0]
+        box.hang_up(box.dial(imap, address, token=token))
+        self.keep(user, address, "google", keep, imap, smtp)
         return self.state(user)
 
 

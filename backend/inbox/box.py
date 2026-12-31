@@ -1,7 +1,6 @@
 """Mail client for company mailboxes (IMAP and SMTP). Emails are not stored."""
 import base64
 import imaplib
-import ipaddress
 import re
 import smtplib
 import socket
@@ -20,7 +19,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
 
-HOSTS = {"google": ("imap.gmail.com", "smtp.gmail.com"), "zoho": ("imap.zoho.com", "smtp.zoho.com")}
+from . import servers
+
 PAGE, TIMEOUT, BIGGEST = 30, 20, 30 * 1024 * 1024
 KEEP = 240  # seconds that a connection waits for the next request
 
@@ -53,18 +53,27 @@ def unseal(secret):
 # --- The connection ---
 
 
-def hosts(company):
-    """Only known mail servers or `mail.<domain>` are allowed, to prevent SSRF."""
-    if company.mail_provider in HOSTS:
-        return HOSTS[company.mail_provider]
-    host = f"mail.{company.email_domain}"
-    try:
-        found = {r[4][0] for r in socket.getaddrinfo(host, 993, type=socket.SOCK_STREAM)}
-    except OSError as e:
-        raise MailProblem("unreachable", f"{host} was not found.") from e
-    if not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
-        raise MailProblem("unreachable", f"{host} is not a public mail server.")
-    return host, host
+def open_socket(host, port, timeout):
+    """Connect to the address that was checked. A second lookup by name could give another one."""
+    address = servers.public_address(host)
+    if not address:
+        raise OSError(f"{host} is not a public mail server")
+    return socket.create_connection((address, port), timeout)
+
+
+class Imap(imaplib.IMAP4_SSL):
+    def _create_socket(self, timeout):
+        return self.ssl_context.wrap_socket(open_socket(self.host, self.port, timeout), server_hostname=self.host)
+
+
+class SmtpSecure(smtplib.SMTP_SSL):
+    def _get_socket(self, host, port, timeout):
+        return self.context.wrap_socket(open_socket(host, port, timeout), server_hostname=self._host)
+
+
+class Smtp(smtplib.SMTP):
+    def _get_socket(self, host, port, timeout):
+        return open_socket(host, port, timeout)
 
 
 def bearer(address, token):
@@ -72,10 +81,9 @@ def bearer(address, token):
     return lambda question=None: "" if question else f"user={address}\1auth=Bearer {token}\1\1"
 
 
-def dial(company, address, password="", token=""):
-    imap, _ = hosts(company)
+def dial(host, address, password="", token="", timeout=TIMEOUT):
     try:
-        conn = imaplib.IMAP4_SSL(imap, 993, ssl_context=ssl.create_default_context(), timeout=TIMEOUT)
+        conn = Imap(host, servers.IMAP_PORT, ssl_context=ssl.create_default_context(), timeout=timeout)
     except (OSError, imaplib.IMAP4.error) as e:
         raise MailProblem("unreachable", "The mail server cannot be reached. Try again in a minute.") from e
     try:
@@ -87,11 +95,46 @@ def dial(company, address, password="", token=""):
         hang_up(conn)
         if token:
             raise MailProblem("refused", "Google did not open this mailbox. The administrator of your Google Workspace may have to allow IMAP.") from e
-        help_ = " Use an app password from your Google account, not your usual password." if company.mail_provider == "google" else ""
-        raise MailProblem("refused", f"The mail server did not accept this address and password.{help_}") from e
+        raise MailProblem("refused", "The mail server did not accept this address and password.") from e
     except (OSError, UnicodeError) as e:
         raise MailProblem("unreachable", "The mail server cannot be reached. Try again in a minute.") from e
     return conn
+
+
+APP_PASSWORD = {
+    "google": "Google does not take your usual password here. Press Continue with Google if you see it, or use an app password from your Google account.",
+    "yahoo": "Yahoo does not take your usual password here. Make an app password in the security settings of your Yahoo account.",
+    "icloud": "Apple does not take your usual password here. Make an app password at account.apple.com.",
+}
+
+
+def connect(address, password, server=""):
+    """Try the servers an address can have. Gives the pair that worked, and whether new mail goes elsewhere."""
+    domain = address.rpartition("@")[2]
+    service, pairs = servers.places(domain)
+    if server:
+        pairs = [next((p for group in servers.KNOWN.values() for p in group if p[0] == server), (server, server))]
+    refused, seen = set(), set()
+    for imap, smtp in pairs:
+        at = servers.public_address(imap)
+        if not at or at in seen:  # one try for each server: too many wrong passwords would lock the mailbox
+            continue
+        seen.add(at)
+        known = next((s for s, group in servers.KNOWN.items() if (imap, smtp) in group), "")
+        try:
+            # Google shows its app passwords in four groups.
+            hang_up(dial(imap, address, password.replace(" ", "") if known == "google" else password, timeout=8))
+        except MailProblem as e:
+            if e.code == "refused":
+                refused.add(known)
+            continue
+        return imap, smtp, bool(service) and known != service
+    if service == "microsoft" and not server:
+        raise MailProblem("refused", "Microsoft (Outlook, Hotmail, Microsoft 365) no longer lets other programs open a mailbox with a password.")
+    if refused:
+        webmail = "The email or the password is wrong. For webmail, use the same password as on the webmail page."
+        raise MailProblem("refused", " ".join(([webmail] if refused - set(APP_PASSWORD) else []) + [APP_PASSWORD[s] for s in APP_PASSWORD if s in refused]))
+    raise MailProblem("unreachable", f"No mail server was found for {server or domain}. Write the server name yourself, your web host can tell you.")
 
 
 def hang_up(conn):
@@ -142,7 +185,7 @@ def line_of(account):
                 line.conn = None
         try:
             if line.conn is None:
-                line.conn = dial(account.user.company, account.address, **key_of(account))
+                line.conn = dial(account.imap_host, account.address, **key_of(account))
             yield line.conn
             line.used = time.monotonic()
         except (OSError, imaplib.IMAP4.error) as e:
@@ -365,15 +408,33 @@ def throw_away(account, uid, kind="inbox"):
 # --- Sending ---
 
 
+def post_office(host):
+    """Port 465, or 587 where the other one is closed."""
+    safe = ssl.create_default_context()
+    try:
+        return SmtpSecure(host, 465, context=safe, timeout=10)
+    except (OSError, smtplib.SMTPException):
+        try:
+            server = Smtp(host, 587, timeout=10)
+        except OSError as e:
+            raise MailProblem("unreachable", "The email was not sent: this server cannot reach the sending port of your mail server. The free plan of Render blocks it.") from e
+        try:
+            server.starttls(context=safe)  # never a password without encryption
+        except Exception:
+            server.close()
+            raise
+        return server
+
+
 def send(account, to, cc, subject, text, reply=None):
-    person, company = account.user, account.user.company
+    person = account.user
     message = EmailMessage(policy=policy.SMTP)
     message["From"] = formataddr((person.name, account.address))
     message["To"] = ", ".join(to)
     if cc:
         message["Cc"] = ", ".join(cc)
     message["Subject"], message["Date"] = subject, formatdate(localtime=True)
-    message["Message-ID"] = make_msgid(domain=company.email_domain)
+    message["Message-ID"] = make_msgid(domain=account.address.rpartition("@")[2])
     message.set_content(text)
     if reply:
         with line_of(account) as conn:
@@ -388,7 +449,7 @@ def send(account, to, cc, subject, text, reply=None):
         google.send(account, message)
         return []
     try:
-        with smtplib.SMTP_SSL(hosts(company)[1], 465, context=ssl.create_default_context(), timeout=TIMEOUT) as server:
+        with post_office(account.smtp_host) as server:
             server.login(account.address, unseal(account.secret))
             refused = server.send_message(message)
     except smtplib.SMTPAuthenticationError as e:
@@ -397,7 +458,7 @@ def send(account, to, cc, subject, text, reply=None):
         raise MailProblem("recipient", "The mail server does not accept this recipient.") from e
     except (smtplib.SMTPException, OSError) as e:
         raise MailProblem("unreachable", "The email was not sent. Try again in a minute.") from e
-    if company.mail_provider == "own":  # Google and Zoho keep a copy by themselves
+    if not account.smtp_host.endswith(servers.KEEPS_SENT):
         try:
             with line_of(account) as conn:
                 conn.append(quoted(folder(conn, "sent")), "(\\Seen)", None, message.as_bytes())

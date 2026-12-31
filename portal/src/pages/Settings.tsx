@@ -178,8 +178,7 @@ function CompanyBox() {
             </Field>
           </div>
           <div className="two">
-            <TextField label="Company email domain" name="email_domain" defaultValue={data.email_domain} error={e('email_domain')} placeholder="yourcompany.com" hint="Everyone with an address there can open their own mailbox under Mail. Another domain disconnects the mailboxes of the old one." />
-            <Field label="Who runs your email" error={e('mail_provider')}>{(id) => <select id={id} name="mail_provider" className="input" defaultValue={data.mail_provider}><option value="google">Google (Gmail, Workspace)</option><option value="zoho">Zoho</option><option value="own">Our web host (cPanel)</option></select>}</Field>
+            <TextField label="Company email domain" name="email_domain" defaultValue={data.email_domain} error={e('email_domain')} placeholder="yourcompany.com" hint="Shown as the example when staff connect their mailbox. Any address works." />
           </div>
           {save.isError && <p className="field-error" role="alert">{problem(save.error)}</p>}
           <footer><Button kind="main" type="submit" busy={save.isPending}>Save company</Button></footer>

@@ -73,7 +73,7 @@ class CompanyForm(forms.ModelForm):
             raise forms.ValidationError([str(p) for p in e.detail["logo"]]) from e
 
     class Meta:
-        model, fields = Company, ["name", "phone", "country", "time_zone", "email_domain", "mail_provider", "about", "accent", "website", "email", "address", "city", "latitude", "longitude"]
+        model, fields = Company, ["name", "phone", "country", "time_zone", "email_domain", "about", "accent", "website", "email", "address", "city", "latitude", "longitude"]
 
     def clean(self):
         """Apply the same validation as the portal settings."""
@@ -105,7 +105,7 @@ class CompanyAdmin(WholeDelete, ModelAdmin):
         ("Manage", {"fields": ["manage"]}),
         (None, {"fields": [("name", "phone"), ("about", "accent"), ("website", "email"), "address", ("country", "time_zone"), ("new_logo", "no_logo")]}),
         ("Office place", {"fields": ["city", ("latitude", "longitude")], "description": "For the weather and the calendar."}),
-        ("Company email", {"fields": [("email_domain", "mail_provider")], "description": "Everyone with an address at this domain can open their own mailbox in the app. Another domain disconnects the old mailboxes."}),
+        ("Company email", {"fields": ["email_domain"], "description": "Shown as the example when staff connect their mailbox. Any address works."}),
     ]
 
     def get_queryset(self, request):
