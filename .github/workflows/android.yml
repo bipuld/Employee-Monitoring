@@ -20,11 +20,21 @@ jobs:
       NODE_ENV: production
       VERSION_CODE: ${{ github.run_number }}
       # The address of the server: repository > Settings > Secrets and variables > Actions > Variables.
-      # Without it, the app asks for the address on its sign-in page and also accepts a computer on the same Wi-Fi.
+      # Without it the app is only built, to see that it still can be, and not given to anybody.
       EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
-      KARYA_LOCAL: ${{ vars.API_URL == '' && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
+      - name: Is that our server?
+        run: |
+          if [ -z "$EXPO_PUBLIC_API_URL" ]; then
+            echo "::warning title=No download yet::Set the variable API_URL to the address of your server on Render. The app is then put under Releases."
+            exit 0
+          fi
+          case "$EXPO_PUBLIC_API_URL" in https://*) ;; *) echo "::error::API_URL must start with https://"; exit 1;; esac
+          # People type their passwords into this app, so it must never be tied to a stranger's address.
+          for i in $(seq 12); do curl -sL --max-time 60 "${EXPO_PUBLIC_API_URL%/}/healthz" | grep -q '"app": "karya"' && exit 0; sleep 10; done
+          echo "::error title=Wrong address::Staff Management System does not answer at API_URL."
+          exit 1
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - run: npm ci --include=dev --no-fund --no-audit
@@ -54,7 +64,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: staff-management-apk, path: "${{ runner.temp }}/staff-management.apk" }
       - name: Put it under Releases
+        if: vars.API_URL != ''
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view app >/dev/null 2>&1 || gh release create app --title "Android app" --notes "The newest build. Open this page on an Android phone, download the APK and install it."
           gh release upload app "$RUNNER_TEMP/staff-management.apk" --clobber
+          # Last, so nobody hears of a version that cannot be downloaded yet.
+          echo "{\"code\": $VERSION_CODE, \"version\": \"1.0.$VERSION_CODE\"}" > "$RUNNER_TEMP/version.json"
+          gh release upload app "$RUNNER_TEMP/version.json" --clobber

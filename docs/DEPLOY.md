@@ -44,8 +44,11 @@ A company does not need this: people open the portal and choose *Start a new com
 
 GitHub builds the app after every push and puts it under **Releases** as `staff-management.apk`. Open that page on the phone, download and install.
 
-After step 2, tell the app where the server is: on GitHub, **Settings > Secrets and variables > Actions > Variables > New variable**, name `API_URL`, value for example `https://staff-management-system.onrender.com`. Then **Actions > Android app > Run workflow**. Without it, people type the address on the sign-in page.
+After step 2, tell the app where the server is: on GitHub, **Settings > Secrets and variables > Actions > Variables > New repository variable**, name `API_URL`, value the address that Render shows. Copy it from there: Render adds letters when a name is already taken, and the plain name can belong to a stranger. Then **Actions > Android app > Run workflow**. The build checks that this server answers there. Until the variable is set, the app is built but not offered for download.
 
+Staff only see the sign-in page. They come in through the invitation: accept it, choose a password, install the app, sign in.
+
+- **Updates.** Each build gets a higher number. Installed apps ask the server when they are opened, and about every six hours while closed, and then say *Update available*. Android decides when exactly the closed app may ask, and always asks the person before it installs.
 - **Invitations** contain the download link, set in `APP_DOWNLOAD_URL`. The link only works for staff while the repository is public. For a private one, put the file somewhere public and change the value.
 - **Signing.** Without a key of your own the app is signed with Expo's public test key, which is good for trying it, not for customers. Make a key once, keep it safe, and add the secrets `ANDROID_KEYSTORE` (the file in base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. The key and the file must have the same password. Phones then have to install the app anew one time.
 - **Notifications while the app is closed.** Alarms ring anyway, the phone keeps them itself. New tasks and messages need Firebase and an Expo project: run `npx eas-cli init` in `mobile`, add the Firebase key as Expo describes, and set `PUSH_ENABLED=1` on Render.

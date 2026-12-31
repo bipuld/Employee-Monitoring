@@ -12,7 +12,7 @@ import { Shell } from './components/Shell'
 import { useSession } from './lib/api'
 import { useBrand } from './lib/brand'
 import { cache } from './lib/queries'
-import { Forgot, Join, Login, Register } from './pages/Enter'
+import { Forgot, Join, Login, Register, Welcome } from './pages/Enter'
 import { Calendar } from './pages/Calendar'
 import { Desks } from './pages/Desks'
 import { Mail } from './pages/Mail'
@@ -45,6 +45,7 @@ function App() {
   return (
     <Routes>
       <Route path="/join" element={<Join />} />
+      <Route path="/welcome" element={<Welcome />} />
       <Route element={<Shell key={user.id} />}>
         <Route path="/" element={user.manages ? <Overview /> : <Today />} />
         <Route path="/today" element={<Today />} />

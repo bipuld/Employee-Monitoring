@@ -1,7 +1,7 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Device from 'expo-device';
 import { router } from 'expo-router';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 
 import { answerAlarm, setOpenTask } from './alarms';
 import { api, post } from './api';
@@ -84,7 +84,8 @@ export function listenForTaps() {
         const task = Number(data.task);
         if (task && (r.actionIdentifier === 'snooze' || r.actionIdentifier === 'stop'))
           return void answerAlarm({ id: task, title: String(data.title ?? r.notification.request.content.body ?? '') }, r.actionIdentifier === 'snooze' ? 10 : 0);
-        if (typeof data.day === 'string') router.push({ pathname: '/calendar', params: { day: data.day } });
+        if (typeof data.update === 'string') void Linking.openURL(data.update).catch(() => undefined);
+        else if (typeof data.day === 'string') router.push({ pathname: '/calendar', params: { day: data.day } });
         else if (data.kind === 'mail_new') router.push('/mail');
         else if (task) openTask(task);
         else if (typeof data.chat === 'string') router.push({ pathname: '/chat/[key]', params: { key: data.chat } });

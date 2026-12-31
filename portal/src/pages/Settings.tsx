@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Camera, LogOut, MapPin, Play } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 
 import { Button, Face, Field, Loading, Logo, Pick, Switch, TextField } from '../components/ui'
 import { ApiError, account, api, clearSession, post, problem, setUser, startSession, useSession } from '../lib/api'
@@ -64,6 +65,11 @@ export function Settings() {
           <Field label="Language of notifications and emails">{(id) => <select id={id} name="language" className="input" defaultValue={user.language}><option value="en">English</option><option value="ne">नेपाली</option></select>}</Field>
           <footer><Button kind="main" type="submit" busy={patch.isPending}>Save</Button></footer>
         </form>
+      </section>
+
+      <section className="box">
+        <h2>Phone app</h2>
+        <p>Tasks, alarms and messages on your Android phone. <Link className="link" to="/welcome">Get the app</Link></p>
       </section>
 
       <Sounds user={user} mute={(muted) => patch.mutate({ muted })} />

@@ -7,11 +7,11 @@ import { View } from 'react-native';
 import { fieldOf } from '@/components/Door';
 import { Body, Button, Card, Face, Field, Logo, Pick, Section, Select, SwitchRow, Txt, Wrong } from '@/components/ui';
 import { api, clearSession, post, problem, refreshToken, setUser, startSession, useSession, type Signed } from '@/lib/api';
-import { API_URL } from '@/lib/config';
 import { unregisterPush } from '@/lib/push';
 import { hush, loop } from '@/lib/sounds';
 import { toast } from '@/lib/store';
 import { setLook, useLook, type Look } from '@/lib/theme';
+import { getUpdate, useUpdate, version } from '@/lib/update';
 import type { User } from '@/lib/types';
 
 const GROUPS = [['tasks', 'Tasks', 'New, changed, finished and late'], ['comments', 'Comments', 'On tasks you take part in'], ['people', 'People', 'Missed calls and new colleagues'], ['mail', 'Email', 'New email in your company mailbox'], ['calendar', 'Calendar', 'Festivals, holidays and events']] as const;
@@ -28,6 +28,7 @@ function Inside({ user }: { user: User }) {
   const owner = user.role === 'owner';
   const [trying, setTrying] = useState(false);
   const look = useLook((s) => s.look);
+  const newer = useUpdate((s) => s.newer);
   const patch = useMutation({ mutationFn: (body: Partial<User>) => api<User>('/api/me/', { method: 'PATCH', body }), onSuccess: (u) => { void setUser(u); toast({ title: 'Saved', tone: 'good' }, 2500); }, onError: fail });
   const photo = useMutation({ mutationFn: (b64: string) => api<User>('/api/me/photo/', { method: 'PUT', body: { photo: b64 } }), onSuccess: setUser, onError: fail });
   useEffect(() => {
@@ -80,7 +81,8 @@ function Inside({ user }: { user: User }) {
       {owner && <Section title="Company"><Card><View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}><Logo size={54} /><View style={{ flex: 1 }}><Txt weight={600}>{user.company_name}</Txt><Txt size={14} tone="soft">Logo, colour, address and office location are set in the portal, under Settings.</Txt></View></View></Card></Section>}
       <Password />
       <Button kind="bad" icon="logout" title="Sign out" onPress={() => void leave()} />
-      <Txt size={13} tone="soft" style={{ textAlign: 'center' }}>{`Connected to ${API_URL.replace(/^https?:\/\//, '')}`}</Txt>
+      {newer && <Button icon="download" title={`Update to version ${newer.version}`} onPress={() => void getUpdate()} />}
+      <Txt size={13} tone="soft" style={{ textAlign: 'center' }}>{`Version ${version}`}</Txt>
     </Body>
   );
 }

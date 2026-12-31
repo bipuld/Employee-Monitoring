@@ -1,9 +1,10 @@
 from django.urls import path
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenRefreshView
 
-from . import invites, people, talk, views, webpush
+from . import app_version, invites, people, talk, views, webpush
 
 urlpatterns = [
+    path("app/", app_version.AppView.as_view()),
     path("auth/register/", views.RegisterView.as_view()),
     path("auth/register/code/", invites.RegisterCodeView.as_view()),
     path("auth/code-sent/", invites.CodeSentView.as_view()),

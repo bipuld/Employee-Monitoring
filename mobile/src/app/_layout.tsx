@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 import { AlarmLayer } from '@/components/AlarmLayer';
 import { CallLayer } from '@/components/CallLayer';
 import { Toasts } from '@/components/Toasts';
+import { UpdateLayer } from '@/components/UpdateLayer';
 import { clearAlarms } from '@/lib/alarms';
 import { api, loadSession, setUser, useSession } from '@/lib/api';
 import { useLive } from '@/lib/live';
@@ -74,10 +75,8 @@ export default function Root() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="join" options={{ title: 'Your invitation' }} />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" options={{ headerShown: false }} />
-          <Stack.Screen name="register" options={{ title: 'Start a new company' }} />
           <Stack.Screen name="forgot" options={{ title: 'Forgot password' }} />
         </Stack.Protected>
         <Stack.Protected guard={!!user}>
@@ -101,6 +100,7 @@ export default function Root() {
       </Stack>
       {id && <SignedIn key={id} id={id} />}
       <Toasts />
+      <UpdateLayer />
     </PersistQueryClientProvider>
   );
 }

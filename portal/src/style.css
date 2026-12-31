@@ -499,6 +499,7 @@ dialog { border: 0; padding: 0; color: inherit; max-width: none; max-height: non
 .door-in h1 { margin-bottom: 8px; }
 .door-in .form { margin-top: 24px; }
 .door-in .btn-main { height: 48px; }
+.steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
 .door-links { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; flex-wrap: wrap; }
 .door-links a, .link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sun-lit); text-decoration-thickness: 2px; font-weight: 600; }
 

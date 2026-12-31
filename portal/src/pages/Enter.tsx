@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 
 import { Scene } from '../components/Hero'
 import { Button, Field, Loading, Logo, TextField } from '../components/ui'
@@ -131,13 +131,13 @@ export function Join() {
   const navigate = useNavigate()
   const invitation = useQuery({
     queryKey: ['invitation', token], retry: false, staleTime: Infinity,
-    queryFn: () => open<{ company: string; logo: string; role: Role; name: string; email: string; phone: string; role_name: string; app: string }>('/api/auth/invitation/', { token }),
+    queryFn: () => open<{ company: string; logo: string; role: Role; name: string; email: string; phone: string; role_name: string }>('/api/auth/invitation/', { token }),
   })
   const go = useMutation({
     mutationFn: (v: Record<string, string>) => open<Signed>('/api/auth/join/', { ...v, phone: account(v.phone), token }),
     onSuccess: (r) => {
       startSession(r)
-      void navigate('/', { replace: true })
+      void navigate('/welcome', { replace: true })
     },
   })
   const i = invitation.data
@@ -166,8 +166,29 @@ export function Join() {
         <TextField label="Choose a password" name="password" type="password" autoComplete="new-password" required minLength={8} error={e('password')} />
         {go.isError && !['name', 'username', 'phone', 'password'].some(e) && <p className="field-error" role="alert">{problem(go.error)}</p>}
         <Button kind="main" type="submit" busy={go.isPending}>Join the team</Button>
-        {i.app && <p className="field-hint">For your Android phone: <a href={i.app}>download the app</a>. Sign in there with this email address and your password.</p>}
       </form>
+    </Door>
+  )
+}
+
+/** After joining, and from the settings: how to get the app on a phone. */
+export function Welcome() {
+  const user = useSession((s) => s.user)!
+  const navigate = useNavigate()
+  const { data, isPending } = useQuery({ queryKey: ['app'], retry: false, queryFn: () => api<{ url: string }>('/api/app/') })
+  if (isPending) return <Door title={`Welcome to ${user.company_name}`}><Loading /></Door>
+  if (!data?.url) return <Navigate to="/" replace />
+  return (
+    <Door title={`Welcome to ${user.company_name}`} lead="Your account is ready. Now get the app on your Android phone.">
+      <div className="form">
+        <ol className="steps">
+          <li>Open this page or your invitation email on the phone.</li>
+          <li>Download the app, open the file and press Install.</li>
+          <li>Sign in with {user.signs_in_with} and your password.</li>
+        </ol>
+        <a className="btn btn-main" href={data.url}>Download the Android app</a>
+        <Button onClick={() => void navigate('/', { replace: true })}>Go on in the browser</Button>
+      </div>
     </Door>
   )
 }

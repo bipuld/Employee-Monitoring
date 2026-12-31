@@ -57,6 +57,7 @@
         }
       ],
       "react-native-notify-kit",
+      "expo-background-task",
       ["expo-audio", { "microphonePermission": "Staff Management System uses the microphone when you call a colleague.", "enableBackgroundPlayback": false }],
       "@react-native-community/datetimepicker"
     ]

@@ -40,8 +40,8 @@ TEXT = {
 
 
 APP = {
-    "en": ("Work on your phone too", "Download the Android app, then sign in with this email address and your new password.", "Download the app"),
-    "ne": ("फोनमा पनि काम गर्नुहोस्", "एन्ड्रोइड एप डाउनलोड गर्नुहोस्, अनि यो इमेल र आफ्नो नयाँ पासवर्डले साइन इन गर्नुहोस्।", "एप डाउनलोड गर्नुहोस्"),
+    "en": ("Then get the app", "First accept the invitation and choose your password. Then open this email on your Android phone, install the app and sign in with this email address. Your company is connected at once.", "Download the Android app"),
+    "ne": ("त्यसपछि एप राख्नुहोस्", "पहिले निमन्त्रणा स्वीकार गरेर पासवर्ड राख्नुहोस्। त्यसपछि यो इमेल एन्ड्रोइड फोनमा खोलेर एप राख्नुहोस् र यही इमेलले साइन इन गर्नुहोस्।", "एन्ड्रोइड एप डाउनलोड गर्नुहोस्"),
 }
 
 
