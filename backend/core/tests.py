@@ -36,6 +36,22 @@ def as_(user=None):
 class Accounts(APITestCase):
     setUp = team
 
+    def test_reset_step_by_step(self):
+        from core.accounts import new_code
+        user = User.objects.exclude(email=None).filter(is_active=True).first()
+        code, name = new_code(user), user.signs_in_with
+        check = lambda c: as_().post("/api/auth/reset/code/", {"username": name, "code": c}, format="json")
+        reset = lambda ticket, password: as_().post("/api/auth/reset/", {"ticket": ticket, "password": password}, format="json")
+        self.assertIn("code", check("x").data)
+        ticket = check(code).data["ticket"]
+        self.assertEqual(check(code).status_code, 400)  # single use
+        self.assertIn("password", reset(ticket, "short").data)
+        self.assertIn("ticket", reset(ticket + "x", "a-Fresh-pass-91").data)
+        self.assertEqual(reset(ticket, "a-Fresh-pass-91").status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("a-Fresh-pass-91"))
+        self.assertIn("ticket", reset(ticket, "another-Pass-92").data)
+
     def test_register_accepts_an_unknown_time_zone(self):
         for n, zone, saved in [(1, "Etc/Unknown", ""), (2, "Asia/Katmandu", "Asia/Katmandu")]:
             data = {"company_name": f"Zone {n}", "name": "Maya", "username": f"maya{n}", "phone": f"98410000{n:02}", "email": f"maya{n}@newco.com", "password": PASSWORD, "time_zone": zone}

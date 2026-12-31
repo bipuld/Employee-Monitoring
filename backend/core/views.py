@@ -97,20 +97,47 @@ class ForgotView(APIView):
         return Response(status=204)
 
 
-class ResetView(APIView):
+class CheckCodeView(APIView):
+    """Check a reset code and return a ticket for choosing the new password."""
+
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "login"
 
     @extend_schema(
-        request=inline_serializer("Reset", {"username": serializers.CharField(), "code": serializers.CharField(), "password": serializers.CharField()}),
-        responses=UserSerializer,
+        request=inline_serializer("CheckCode", {"username": serializers.CharField(), "code": serializers.CharField()}),
+        responses=inline_serializer("ResetTicket", {"ticket": serializers.CharField()}),
     )
     def post(self, request):
         text = serializers.CharField(max_length=254)
-        typed, code, password = (text.run_validation(request.data.get(k)) for k in ("username", "code", "password"))
-        check_password(password, username=typed)  # before the code, so a weak password costs no try
+        typed, code = (text.run_validation(request.data.get(k)) for k in ("username", "code"))
         user = accounts.use_code(accounts.find(typed), code)
         if user is None:
             raise ValidationError({"code": ["This code is wrong or too old."]})
+        return Response({"ticket": accounts.reset_ticket(user)})
+
+
+class ResetView(APIView):
+    """Set a new password with the ticket from CheckCodeView and sign in."""
+
+    permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "login"
+
+    @extend_schema(
+        request=inline_serializer("Reset", {"ticket": serializers.CharField(), "password": serializers.CharField()}),
+        responses=UserSerializer,
+    )
+    def post(self, request):
+        password = serializers.CharField(max_length=254).run_validation(request.data.get("password"))
+        if "ticket" in request.data:
+            user = accounts.use_ticket(serializers.CharField(max_length=1000).run_validation(request.data["ticket"]))
+            if user is None:
+                raise ValidationError({"ticket": ["This took too long. Ask for a new code."]})
+            check_password(password, username=user.signs_in_with, phone=user.phone, name=user.name)
+        else:  # app versions that send the code together with the password
+            text = serializers.CharField(max_length=254)
+            typed, code = (text.run_validation(request.data.get(k)) for k in ("username", "code"))
+            check_password(password, username=typed)  # before the code, so a weak password costs no try
+            user = accounts.use_code(accounts.find(typed), code)
+            if user is None:
+                raise ValidationError({"code": ["This code is wrong or too old."]})
         accounts.set_password(user, password)
         return signed_in(user)
 

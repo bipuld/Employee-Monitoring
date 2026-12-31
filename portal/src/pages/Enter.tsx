@@ -96,30 +96,49 @@ export function Register() {
   )
 }
 
+/** Password reset in three steps: account, code, new password. */
 export function Forgot() {
-  const [phone, setPhone] = useState('')
-  const [asked, setAsked] = useState(false)
-  const ask = useMutation({ mutationFn: () => open('/api/auth/forgot/', { username: phone.trim() }), onSuccess: () => setAsked(true) })
-  const go = useMutation({ mutationFn: (v: Record<string, string>) => open<Signed>('/api/auth/reset/', { ...v, username: phone.trim() }), onSuccess: startSession })
-  if (!asked)
+  const [name, setName] = useState('')
+  const [step, setStep] = useState<'account' | 'code' | 'password'>('account')
+  const again = () => { check.reset(); save.reset(); setStep('account') }
+  const ask = useMutation({ mutationFn: () => open('/api/auth/forgot/', { username: name.trim() }), onSuccess: () => setStep('code') })
+  const check = useMutation({
+    mutationFn: (v: Record<string, string>) => open<{ ticket: string }>('/api/auth/reset/code/', { username: name.trim(), code: v.code.trim() }),
+    onSuccess: () => setStep('password'),
+  })
+  const save = useMutation({
+    mutationFn: (v: Record<string, string>) => open<Signed>('/api/auth/reset/', { ticket: check.data?.ticket, password: v.password }),
+    onSuccess: startSession,
+  })
+  if (step === 'account')
     return (
-      <Door title="Forgot password" lead="We send a code to your email. If you linked an authenticator app, its code works too.">
-        <form className="form" onSubmit={(e) => { e.preventDefault(); ask.mutate() }}>
-          <TextField label="Username or email" autoCapitalize="none" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="username" required autoFocus />
+      <Door title="Forgot password" lead="Step 1 of 3. We send a 6-digit code to your email.">
+        <form key="account" className="form" onSubmit={(e) => { e.preventDefault(); ask.mutate() }}>
+          <TextField label="Username or email" autoCapitalize="none" value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" required autoFocus />
           {ask.isError && <p className="field-error" role="alert">{problem(ask.error)}</p>}
-          <Button kind="main" type="submit" busy={ask.isPending}>Continue</Button>
+          <Button kind="main" type="submit" busy={ask.isPending}>Send code</Button>
           <p className="door-links"><Link to="/">Back to sign in</Link></p>
         </form>
       </Door>
     )
+  if (step === 'code')
+    return (
+      <Door title="Enter the code" lead="Step 2 of 3. If this account has a confirmed email, the code is on its way. It works for 10 minutes. Look in the spam folder too.">
+        <form key="code" className="form" onSubmit={(e) => check.mutate(values(e))}>
+          <TextField label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" required autoFocus maxLength={10} hint="A code from your authenticator app works too." error={fieldOf(check.error, 'code')} />
+          {check.isError && !fieldOf(check.error, 'code') && <p className="field-error" role="alert">{problem(check.error)}</p>}
+          <Button kind="main" type="submit" busy={check.isPending}>Check code</Button>
+          <p className="door-links"><button type="button" className="link" onClick={again}>Send another code</button></p>
+        </form>
+      </Door>
+    )
   return (
-    <Door title="Choose a new password" lead="If the account has a proven email, a code is on its way. No email? Use the code of your authenticator app, or ask the person who runs the server.">
-      <form className="form" onSubmit={(e) => go.mutate(values(e))}>
-        <TextField label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" required autoFocus error={fieldOf(go.error, 'code')} />
-        <TextField label="New password" name="password" type="password" autoComplete="new-password" required minLength={8} error={fieldOf(go.error, 'password')} />
-        {go.isError && !fieldOf(go.error, 'code') && !fieldOf(go.error, 'password') && <p className="field-error" role="alert">{problem(go.error)}</p>}
-        <Button kind="main" type="submit" busy={go.isPending}>Save and sign in</Button>
-        <p className="door-links"><button type="button" className="link" onClick={() => setAsked(false)}>Send another code</button></p>
+    <Door title="Choose a new password" lead="Step 3 of 3. Other devices are signed out.">
+      <form key="password" className="form" onSubmit={(e) => save.mutate(values(e))}>
+        <TextField label="New password" name="password" type="password" autoComplete="new-password" required autoFocus minLength={8} error={fieldOf(save.error, 'password')} />
+        {save.isError && !fieldOf(save.error, 'password') && <p className="field-error" role="alert">{problem(save.error)}</p>}
+        <Button kind="main" type="submit" busy={save.isPending}>Save and sign in</Button>
+        <p className="door-links"><button type="button" className="link" onClick={again}>Start again</button></p>
       </form>
     </Door>
   )

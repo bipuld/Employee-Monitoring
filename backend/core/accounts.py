@@ -15,6 +15,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth.backends import ModelBackend
 from django.contrib.auth.hashers import check_password, make_password
+from django.core import signing
 from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
@@ -217,6 +218,22 @@ def totp_link(user):
 
 def open_session(user):
     return RefreshToken.for_user(user)
+
+
+def reset_ticket(user):
+    """Short-lived proof that the reset code was correct. Becomes invalid when the password changes."""
+    user.reset_codes.update(used=True)
+    return signing.dumps({"user": user.pk, "auth": user.get_session_auth_hash()}, salt="password-reset")
+
+
+def use_ticket(ticket):
+    """Return the user of a valid reset ticket, else None."""
+    try:
+        data = signing.loads(ticket, salt="password-reset", max_age=CODE_MINUTES * 60)
+    except signing.BadSignature:
+        return None
+    user = User.objects.filter(pk=data["user"], is_active=True).first()
+    return user if user and hmac.compare_digest(user.get_session_auth_hash(), data["auth"]) else None
 
 
 def set_password(user, password):
