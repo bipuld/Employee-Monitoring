@@ -18,12 +18,15 @@ EXPO_URL = "https://exp.host/--/api/v2/push/send"
 TEXT = {
     "en": {
         "task_new": ("New task from {name}", "{title}"),
-        "task_desk": ("New task for your desk", "{title}, from {name}"),
+        "task_desk": ("New task for your department", "{title}, from {name}"),
         "task_changed": ("Task changed", "{title}: {what}"),
         "task_done": ("Task done", "{name} finished: {title}"),
         "task_blocked": ("{name} is blocked", "{title}"),
         "task_all": ("Everyone has finished", "{title}"),
         "task_removed": ("You were taken off a task", "{title}"),
+        "task_taken": ("{name} took your task", "{title}"),
+        "task_passed": ("{name} passed your task on", "{title}, to {to}"),
+        "task_back": ("A task needs someone new", "{title}. {name} no longer works here."),
         "task_comment": ("{name} on {title}", "{text}"),
         "task_alarm": ("Task alarm", "{title}"),
         "task_late": ("Task is late", "{title}"),
@@ -41,6 +44,9 @@ TEXT = {
         "task_blocked": ("{name} को काम रोकियो", "{title}"),
         "task_all": ("सबैले काम सके", "{title}"),
         "task_removed": ("तपाईंलाई कामबाट हटाइयो", "{title}"),
+        "task_taken": ("{name} ले तपाईंको काम लिनुभयो", "{title}"),
+        "task_passed": ("{name} ले तपाईंको काम अरूलाई दिनुभयो", "{title}, {to}"),
+        "task_back": ("कामलाई नयाँ मान्छे चाहियो", "{title}. {name} अब यहाँ काम गर्नुहुन्न।"),
         "task_comment": ("{name}, {title} मा", "{text}"),
         "task_alarm": ("कामको अलार्म", "{title}"),
         "task_late": ("काम ढिला भयो", "{title}"),
@@ -58,7 +64,7 @@ WHAT = {
 
 # Groups for filtering and muting. Alarms cannot be muted.
 GROUPS = {
-    "tasks": ("task_new", "task_desk", "task_changed", "task_done", "task_late", "task_blocked", "task_all", "task_removed"),
+    "tasks": ("task_new", "task_desk", "task_changed", "task_done", "task_late", "task_blocked", "task_all", "task_removed", "task_taken", "task_passed", "task_back"),
     "comments": ("task_comment",),
     "people": ("missed_call", "joined"),
     "mail": ("mail_new",),

@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View,
+  ActivityIndicator, Image, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextProps, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { useSession } from '@/lib/api';
 import { API_URL } from '@/lib/config';
 import { usePerson } from '@/lib/queries';
 import { tileOf, useColors, type Colors } from '@/lib/theme';
+import { Lift } from './Lift';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 export const Icon = ({ name, size = 22, color }: { name: IconName; size?: number; color?: string }) => {
@@ -190,7 +191,7 @@ export function Body({ children, refresh, foot, gap = 22 }: { children: ReactNod
   const c = useColors();
   const [busy, setBusy] = useState(false);
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+    <Lift style={{ flex: 1, backgroundColor: c.page }} offset={90}>
       <ScrollView
         keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: 40, gap, width: '100%', maxWidth: 720, alignSelf: 'center' }}
         refreshControl={refresh ? <RefreshControl refreshing={busy} tintColor={c.soft} onRefresh={() => { setBusy(true); void refresh().finally(() => setBusy(false)); }} /> : undefined}
@@ -198,7 +199,7 @@ export function Body({ children, refresh, foot, gap = 22 }: { children: ReactNod
         {children}
       </ScrollView>
       {foot}
-    </KeyboardAvoidingView>
+    </Lift>
   );
 }
 /** Product logo. */

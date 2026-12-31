@@ -1,9 +1,10 @@
-import { AlarmClock, CalendarClock, Eye, Hand, Inbox, Lock, Pencil, Plus, Repeat, SendHorizontal, Trash2, UserRound, Users, X } from 'lucide-react'
+import { AlarmClock, CalendarClock, Eye, Forward, Hand, Inbox, Lock, Pencil, Plus, Repeat, SendHorizontal, Trash2, UserRound, Users, X } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { ApiError, me } from '../lib/api'
-import { setStatus, useDropTask, useTask, useTaskAction } from '../lib/queries'
+import { setStatus, useDesks, useDropTask, usePassOn, usePeople, useTask, useTaskAction } from '../lib/queries'
+import { toast } from '../lib/store'
 import { ago, clock, dueText } from '../lib/time'
 import type { Part, Status, TaskDetail } from '../lib/types'
 import { Priority, Progress, REPEAT, STATUS, isLate, useOpenTask } from './Task'
@@ -11,7 +12,7 @@ import { TaskForm } from './TaskForm'
 import { Button, Empty, IconButton, Loading, Pick, Sheet, Trouble, Who } from './ui'
 
 const TOLD: Record<string, string> = {
-  created: 'made the task', assigned: 'gave it to', taken: 'took the task', due: 'changed the time', edited: 'edited the task',
+  created: 'made the task', assigned: 'gave it to', taken: 'took the task', passed: 'passed it on to', due: 'changed the time', edited: 'edited the task',
   todo: 'put it back to do', doing: 'started', blocked: 'marked it blocked', done: 'finished it', cancelled: 'cancelled it', seen: 'opened it', removed: 'took off',
 }
 
@@ -74,8 +75,37 @@ function People({ task }: { task: TaskDetail }) {
   )
 }
 
+/** Send the task to another department or person, or hand it back. */
+function PassOn({ task, done, gone }: { task: TaskDetail; done: () => void; gone: () => void }) {
+  const [to, setTo] = useState('')
+  const [note, setNote] = useState('')
+  const pass = usePassOn()
+  const desks = (useDesks().data ?? []).filter((d) => task.assignee || d.value !== task.desk)
+  const people = (usePeople().data ?? []).filter((p) => p.active && p.id !== task.assignee)
+  function send(e: FormEvent) {
+    e.preventDefault()
+    const [kind, value] = to.split(':')
+    pass.mutate({ id: task.id, note: note.trim(), ...(kind === 'desk' ? { desk: value } : { assignee: Number(value) }) }, {
+      onSuccess: (t) => { toast({ title: 'Passed on', body: task.title, tone: 'good' }); if (t) done(); else gone() },
+    })
+  }
+  return (
+    <form className="form" onSubmit={send}>
+      <h4>Pass this task on</h4>
+      <select className="input" aria-label="Pass on to" required autoFocus value={to} onChange={(e) => setTo(e.target.value)}>
+        <option value="">Choose a department or a person</option>
+        <optgroup label="Departments">{desks.map((d) => <option key={d.value} value={`desk:${d.value}`}>{d.value === task.desk ? `Back to ${d.label}` : d.label}</option>)}</optgroup>
+        <optgroup label="People">{people.map((p) => <option key={p.id} value={`person:${p.id}`}>{p.name} ({p.role_name})</option>)}</optgroup>
+      </select>
+      <input className="input" aria-label="Note" placeholder="What should they know? (optional)" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+      <footer><Button onClick={done}>Keep it</Button><Button kind="main" type="submit" icon={Forward} busy={pass.isPending}>Pass on</Button></footer>
+    </form>
+  )
+}
+
 function Inside({ task, close }: { task: TaskDetail; close: () => void }) {
   const [editing, setEditing] = useState(false)
+  const [passing, setPassing] = useState(false)
   const [sure, setSure] = useState(false)
   const [step, setStep] = useState('')
   const [comment, setComment] = useState('')
@@ -84,8 +114,8 @@ function Inside({ task, close }: { task: TaskDetail; close: () => void }) {
   const user = me()!
   const open = useOpenTask()
   const part = !!task.part_of
-  const mine = !part || (task.assignee === user.id && !task.removed)
-  const maySteps = task.group ? task.may_edit : !part
+  const mine = part ? task.assignee === user.id && !task.removed : task.may_work
+  const maySteps = task.group ? task.may_edit : !part && task.may_work
   const mayTake = !!task.desk && !task.assignee && (task.desk === user.role || user.manages) && task.status !== 'done' && task.status !== 'cancelled'
 
   function addStep(e: FormEvent) {
@@ -107,6 +137,7 @@ function Inside({ task, close }: { task: TaskDetail; close: () => void }) {
       {part && (user.manages || task.created_by === user.id) && <Button icon={Users} onClick={() => open(task.part_of!)}>See the whole group</Button>}
       {task.removed && <p className="note">{task.assignee === user.id ? 'You were taken off this task.' : `${task.assignee_name} was taken off this task.`}</p>}
       {part && !mine && !task.removed && <p className="note">This is the part of {task.assignee_name}, {STATUS[task.status].toLowerCase()}. Everyone finishes their own part.</p>}
+      {!part && !mine && <p className="note">{task.assignee_name} has this task. You can follow it and write a comment.</p>}
       {task.group && <People task={task} />}
       {!task.group && mine && !(part && task.status === 'cancelled') && (task.status !== 'cancelled' || task.may_edit) && <Pick<Status>
         label="Status" value={task.status} onChange={(s) => s !== task.status && void setStatus(task, s)}
@@ -114,11 +145,13 @@ function Inside({ task, close }: { task: TaskDetail; close: () => void }) {
       />}
       {task.status === 'cancelled' && <div className="note">This task was cancelled.{task.may_edit && !task.group && ' Choose a status to bring it back.'}{task.may_edit && task.group && <> <Button small onClick={() => void setStatus(task, 'todo')}>Bring it back</Button></>}</div>}
 
+      {task.may_pass && (passing ? <PassOn task={task} done={() => setPassing(false)} gone={close} /> : <Button icon={Forward} onClick={() => setPassing(true)}>Pass on</Button>)}
+
       <section className="facts">
         <Fact icon={CalendarClock} label="Due" bad={isLate(task)}>{task.due_at ? `${isLate(task) ? 'Late, ' : ''}${dueText(task.due_at)}` : 'No date'}</Fact>
         <Fact icon={AlarmClock} label="Alarm">{task.alarm === 'ringing' ? 'Ringing now' : task.alarm === 'set' && task.alarm_at ? dueText(task.alarm_at) : 'Off'}</Fact>
         {task.repeat !== 'none' && <Fact icon={Repeat} label="Repeat">{REPEAT[task.repeat]}</Fact>}
-        {task.desk && <Fact icon={Inbox} label="Desk">{task.desk_name}</Fact>}
+        {task.desk && <Fact icon={Inbox} label="Department">{task.desk_name}</Fact>}
         {task.group ? <Fact icon={Users} label="For">{task.everyone ? `All staff, ${task.parts_all}` : `${task.parts_all} people`}</Fact> : <Fact icon={UserRound} label="Does it">{task.assignee ? (task.assignee === user.id ? 'You' : task.assignee_name) : 'Nobody has taken it yet'}</Fact>}
         {!task.group && !!task.assignee && task.assignee !== task.created_by && task.assignee !== user.id && <Fact icon={Eye} label="Opened">{task.seen_at ? moment(task.seen_at) : 'Not yet'}</Fact>}
         <Fact icon={UserRound} label="Made by">{task.created_by === user.id ? 'You' : task.created_by_name || 'Someone who left'}</Fact>

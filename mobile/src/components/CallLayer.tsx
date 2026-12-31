@@ -33,7 +33,7 @@ export function CallLayer() {
   return (
     <View accessibilityViewIsModal={!small} style={talking && small ? [s.small, { top: edge.top + 66 }] : s.full}>
       {/* Loaded while it still rings, so the two are connected sooner after answering. */}
-      <View style={talking ? { flex: 1 } : s.hidden}><CallFrame key={call.id} call={call.id} video={call.video} start={start} /></View>
+      <View style={talking ? { flex: 1 } : s.hidden}><CallFrame key={call.id} call={call.id} video={call.video} start={start} warm={mine && !call.group} /></View>
       {talking ? (
         <View style={small ? { position: 'absolute', left: 4, bottom: 4 } : { position: 'absolute', left: 12, top: edge.top + 10 }}>
           <IconButton icon={small ? 'arrow-expand' : 'arrow-collapse'} label={small ? 'Make the call larger' : 'Make the call smaller'} color="#FFFFFF" back="rgba(0,0,0,0.45)" size={small ? 36 : 42} onPress={() => useCall.setState({ small: !small })} />

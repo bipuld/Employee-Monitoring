@@ -1,8 +1,10 @@
 import re
+from urllib.parse import urlencode
 
 from django.core import signing
 from django.db import IntegrityError, transaction
 from django.http import Http404, HttpResponse
+from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from drf_spectacular.types import OpenApiTypes
@@ -14,7 +16,7 @@ from rest_framework.views import APIView
 
 from core.views import IsMember
 
-from . import box
+from . import box, google
 from .models import MailAccount
 
 FOLDERS = ["inbox", "sent", "trash"]
@@ -31,7 +33,7 @@ class MailView(APIView):
         if not row:
             raise box.MailProblem("off", "Connect your mailbox first.")
         if row.broken:
-            raise box.MailProblem("reconnect", "The mail server no longer accepts the password. Connect your mailbox again.")
+            raise box.MailProblem("reconnect", "Your mailbox is closed to us now. Connect it again.")
         return row
 
     def handle_exception(self, exc):
@@ -56,7 +58,7 @@ class ConnectView(MailView):
         mine = (user.email or "") if domain and (user.email or "").endswith(f"@{domain}") else ""
         return Response({
             "domain": domain, "provider": user.company.mail_provider, "address": row.address if row else mine,
-            "connected": bool(row), "broken": bool(row and row.broken), "checked_at": row.checked_at if row else None,
+            "google": user.company.mail_provider == "google" and google.ready(), "connected": bool(row), "broken": bool(row and row.broken), "checked_at": row.checked_at if row else None,
         })
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
@@ -78,19 +80,79 @@ class ConnectView(MailView):
             box.hang_up(box.dial(company, address, password))
         except box.MailProblem as e:
             raise ValidationError({"password": [e.detail]}) from e
+        self.keep(user, address, "password", password)
+        return self.state(user)
+
+    def keep(self, user, address, kind, secret):
         box.forget(user.pk)
         try:
             with transaction.atomic():
-                MailAccount.objects.update_or_create(user=user, defaults={"address": address, "secret": box.seal(password), "broken": False, "last_uid": 0, "validity": 0, "checked_at": timezone.now()})
+                MailAccount.objects.update_or_create(user=user, defaults={"address": address, "kind": kind, "secret": box.seal(secret), "broken": False, "last_uid": 0, "validity": 0, "checked_at": timezone.now()})
         except IntegrityError as e:  # twice at the same moment
-            raise ValidationError({"password": ["Try again."]}) from e
-        return self.state(user)
+            raise ValidationError({"detail": "Try again."}) from e
 
     @extend_schema(responses={204: None})
     def delete(self, request):
-        MailAccount.objects.filter(user=request.user).delete()
-        box.forget(request.user.pk)
+        row = MailAccount.objects.filter(user=request.user).first()
+        if row:
+            row.delete()
+            box.forget(request.user.pk)
+            if row.kind == "google":
+                google.give_back(row.secret)
         return Response(status=204)
+
+
+class GoogleView(ConnectView):
+    """Connect a mailbox by signing in with Google.
+
+    POST gives the address of Google's page. Google returns to google_back, which hands the code to the portal
+    or the app, and they finish with PUT. So the code only counts for the signed-in user who began: a link
+    sent to someone else cannot connect their mailbox to a stranger's account.
+    """
+
+    http_method_names = ["post", "put"]
+
+    def handle_exception(self, exc):
+        # An existing mailbox still works when a new sign-in fails.
+        return MailView.handle_exception(self, ValidationError({"detail": exc.detail}) if isinstance(exc, box.MailProblem) else exc)
+
+    @extend_schema(request=inline_serializer("GoogleAsk", {"app": serializers.BooleanField(required=False)}), responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        company, user = request.user.company, request.user
+        if not google.ready() or company.mail_provider != "google" or not company.email_domain:
+            raise ValidationError({"detail": "Signing in with Google is not set up for this company."})
+        known = MailAccount.objects.filter(user=user).values_list("address", flat=True).first() or user.email or ""
+        hint = known if known.endswith(f"@{company.email_domain}") else ""
+        return Response({"url": google.ask_url(user, google.back_url(request), request.data.get("app") is True, hint)})
+
+    @extend_schema(request=inline_serializer("GoogleCode", {"code": serializers.CharField(), "state": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
+    def put(self, request):
+        user, company = request.user, request.user.company
+        text = serializers.CharField(max_length=2000)
+        code, state = text.run_validation(request.data.get("code")), google.read_state(text.run_validation(request.data.get("state")))
+        if not state or state[0] != user.pk:
+            raise ValidationError({"detail": "This took too long, or it was begun by someone else. Try again."})
+        if not google.ready() or company.mail_provider != "google" or not company.email_domain:
+            raise ValidationError({"detail": "Signing in with Google is not set up for this company."})
+        address, keep, token = google.finish(code, google.back_url(request))
+        if address.rpartition("@")[2] != company.email_domain:
+            google.give_back(box.seal(keep))
+            raise ValidationError({"detail": f"You chose {address}. Choose your address that ends with @{company.email_domain}."})
+        box.hang_up(box.dial(company, address, token=token))
+        self.keep(user, address, "google", keep)
+        return self.state(user)
+
+
+def google_back(request):
+    """Where Google returns to. Nothing is connected here, see GoogleView."""
+    state = google.read_state(request.GET.get("state", ""))
+    if not state:
+        return render(request, "inbox/back.html", {"link": "", "failed": True}, status=400)
+    given = {"state": request.GET["state"], **({"code": request.GET["code"]} if request.GET.get("code") else {"refused": "1"})}
+    query = urlencode(given)
+    answer = render(request, "inbox/back.html", {"link": f"staffmanagement://mail?{query}"}) if state[1] else redirect(f"/mail?{query}")
+    answer.headers["Referrer-Policy"], answer.headers["Cache-Control"] = "no-referrer", "no-store"
+    return answer
 
 
 class ListView(MailView):

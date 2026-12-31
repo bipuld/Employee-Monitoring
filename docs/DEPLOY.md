@@ -34,7 +34,7 @@ Render has no free plan for a separate worker. On a paid plan, add a worker with
 What the free plan of Render means:
 
 - It sleeps after 15 minutes without visitors, and the next visit takes about a minute. While it sleeps, the server sends no reminders and reads no mailboxes. Alarms already saved on a phone still ring.
-- It blocks the ports of Gmail, so invitations go through Brevo, and staff can read their company mailbox in the app but not send from it.
+- It blocks the ports of Gmail, so invitations go through Brevo. Staff who connected their mailbox with an app password can read it in the app but not send from it. With **Continue with Google** (below) they can do both.
 - It has no shell.
 
 To leave it, write `plan: 0.5c-512mb` in `render.yaml`. For full speed in the background also remove `DATABASE_RESTS`.
@@ -68,6 +68,22 @@ Staff only see the sign-in page. They come in through the invitation: accept it,
 - **Notifications while the app is closed.** Alarms ring anyway, the phone keeps them itself. New tasks and messages need Firebase and an Expo project: run `npx eas-cli init` in `mobile`, add the Firebase key as Expo describes, and set `PUSH_ENABLED=1` on Render.
 - **iPhone** needs a paid Apple developer account.
 
+## Company mail without app passwords
+
+With this, staff press **Continue with Google** and agree on Google's page. Without it they need an app password. It is set up once, for all companies on this server.
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) with an administrator account of the company and make a project.
+2. **APIs & Services > Library**: enable **Gmail API**. The app sends through it.
+3. **Google Auth Platform**: fill in the name and the support email. **Audience**: choose **Internal** if only your own company uses this server. Nothing has to be reviewed then.
+4. **Clients > Create client > Web application**. Authorized redirect URI: `https://YOUR-SERVER/api/mail/google/back/`, with the slash at the end.
+5. Copy the client ID and the secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Render.
+
+For companies outside your own organisation the audience has to be **External**. Until Google has reviewed the app, people see a warning and at most 100 people can connect, counted over the whole life of the project. While it is in *Testing*, Google ends each connection after seven days. The review for reading mail includes a security assessment and can take weeks.
+
+## Calls between mobile networks
+
+Two phones on the same Wi-Fi find each other. Between mobile networks there is often no direct way, and the call stays at *Connecting*. A relay solves it. In the [Cloudflare dashboard](https://dash.cloudflare.com/) open **Realtime > TURN**, create a key, and copy its ID and token into `TURN_KEY_ID` and `TURN_KEY_TOKEN` on Render. A relay of your own (coturn) works too: `TURN_URL` and `TURN_SECRET`.
+
 ## Every later change
 
 Push to `main`. GitHub runs the tests on PostgreSQL and starts the server the way Render does. Only when that passes, Render puts it live.
@@ -77,4 +93,4 @@ Push to `main`. GitHub runs the tests on PostgreSQL and starts the server the wa
 - Keep one instance while the worker runs inside the server, or the schedule runs twice.
 - Photos and files are kept in the database, so watch its size.
 - Make backups of your own with `pg_dump`.
-- Calls between some mobile networks need a TURN server: `TURN_URL` and `TURN_SECRET`.
+- Calls between some mobile networks need a relay, see below.

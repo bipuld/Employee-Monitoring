@@ -8,7 +8,8 @@ class MailAccount(models.Model):
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="mailbox")
     address = models.EmailField()
-    secret = models.TextField()  # encrypted, see box.py
+    kind = models.CharField(max_length=8, default="password", choices=[("password", "Password"), ("google", "Google sign-in")])
+    secret = models.TextField()  # the password or Google's refresh token, encrypted, see box.py
     last_uid = models.PositiveBigIntegerField(default=0)  # everything up to here was announced
     validity = models.PositiveBigIntegerField(default=0)
     broken = models.BooleanField(default=False)  # the password is no longer accepted

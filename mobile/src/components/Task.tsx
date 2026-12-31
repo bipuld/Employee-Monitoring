@@ -44,7 +44,7 @@ export function Tick({ task, size = 28 }: { task: Task; size?: number }) {
   const edge = done ? '#1C8A4C' : task.status === 'blocked' ? c.bad : task.status === 'doing' ? c.info : c.soft;
   return (
     <Pressable
-      accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={done ? `Reopen: ${task.title}` : `Mark as done: ${task.title}`} hitSlop={10}
+      accessibilityRole="checkbox" disabled={task.may_work === false} accessibilityState={{ checked: done, disabled: task.may_work === false }} accessibilityLabel={done ? `Reopen: ${task.title}` : `Mark as done: ${task.title}`} hitSlop={10}
       onPress={() => {
         if (!done && Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         void setStatus(task, done ? 'todo' : 'done');

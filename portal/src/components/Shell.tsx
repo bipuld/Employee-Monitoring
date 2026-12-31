@@ -49,7 +49,7 @@ export function Shell() {
           <Item to={user.manages ? '/today' : '/'} end icon={Sun} label="Today" count={summary?.today} bad={!!summary?.late} />
           <Item to="/week" icon={Columns3} label="Week" />
           <Item to="/tasks" icon={ListTodo} label="Tasks" />
-          <Item to="/desks" icon={Inbox} label="Desks" />
+          <Item to="/desks" icon={Inbox} label="Departments" />
           <Item to="/calendar" icon={CalendarDays} label="Calendar" />
           <Item to="/messages" icon={MessagesSquare} label="Messages" count={unread} />
           <Item to="/mail" icon={Mail} label="Mail" />

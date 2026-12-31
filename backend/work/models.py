@@ -132,7 +132,7 @@ class Event(models.Model):
     at = models.DateTimeField(auto_now_add=True)
 
     TOLD = {
-        "created": "made the task", "assigned": "gave it to", "taken": "took the task", "due": "changed the time", "edited": "edited the task", "todo": "put it back to do", "doing": "started",
+        "created": "made the task", "assigned": "gave it to", "taken": "took the task", "passed": "passed it on to", "due": "changed the time", "edited": "edited the task", "todo": "put it back to do", "doing": "started",
         "blocked": "marked it blocked", "done": "finished it", "cancelled": "cancelled it", "seen": "opened it", "removed": "took off", "all_done": "saw that everyone has finished",
     }
 

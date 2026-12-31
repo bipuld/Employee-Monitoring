@@ -23,6 +23,14 @@ services:
         sync: false
       - key: EMAIL_FROM # the sender confirmed at Brevo
         sync: false
+      - key: GOOGLE_CLIENT_ID # optional: staff open their Google mailbox without an app password
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: TURN_KEY_ID # optional: the relay of Cloudflare, for calls between mobile networks
+        sync: false
+      - key: TURN_KEY_TOKEN
+        sync: false
 
   - type: keyvalue # Redis
     name: staff-management-redis

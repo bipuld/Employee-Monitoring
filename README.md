@@ -76,13 +76,13 @@ Staff cannot register themselves. The owner invites them by email, and the invit
 ## What it does
 
 - **Companies.** Each has its own staff, tasks, logo, colour, office location and email domain. Nobody sees another company.
-- **Tasks** for one person, a few people, a desk or all staff. In a group everyone has a part of their own, so it is clear who has finished, who is blocked and who has not opened it.
+- **Tasks** for one person, a few people, a department or all staff. In a group everyone has a part of their own, so it is clear who has finished, who is blocked and who has not opened it.
 - **Alarms** that ring in the portal and in the app until they are answered, with snooze.
 - **Desks:** IT manager, ticket reservation, call, messenger and video. Whoever is free takes the work.
 - **Nepali calendar** (Bikram Sambat 2000 to 2090) with festivals, public holidays and company events. Everyone is reminded.
 - **Overview** for the owner: time, date in both calendars, weather at the office, open and late work, and progress.
 - **Messages** with photos, files, voice and video calls.
-- **Company mail:** staff with an address at the company's domain read and write their own mail in the app. Nobody else can, the owner included.
+- **Company mail:** staff with an address at the company's domain read and write their own mail in the app. With Google they only sign in, without an app password. Nobody else can, the owner included.
 - **Assistant** (optional): makes tasks out of a sentence and sums up the day. See `.env.example`.
 
 There is no tracking of where staff are.

@@ -4,9 +4,12 @@ import { hangUp, moved, newTicket } from '@/lib/calls';
 import { API_URL } from '@/lib/config';
 import type { FrameProps } from './CallFrame';
 
-export function CallFrame({ call, start }: FrameProps) {
+export function CallFrame({ call, video, start, warm }: FrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (ready && warm) frame.current?.contentWindow?.postMessage({ smsWarm: { audio: true, video } }, API_URL);
+  }, [ready, warm, video]);
   useEffect(() => {
     if (ready && start) frame.current?.contentWindow?.postMessage({ smsCall: start }, API_URL);
   }, [ready, start]);

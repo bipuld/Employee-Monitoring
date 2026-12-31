@@ -28,10 +28,15 @@ function clear() {
   useCall.setState({ call: null, setup: null, inside: false, small: false })
   again('calls')
 }
-function enter(call: Call) {
+/** Asked for while it still rings, so the caller connects the moment the other one answers. */
+let early: { id: string; setup: Promise<CallSetup | null> } | undefined
+function enter({ setup: given, ...call }: Call) {
   quiet()
   useCall.setState({ call, inside: true })
-  post<CallSetup>(`/api/calls/${call.id}/setup/`)
+  const prepared = early?.id === call.id ? early.setup : Promise.resolve(given ?? null)
+  early = undefined
+  prepared
+    .then((ready) => ready ?? post<CallSetup>(`/api/calls/${call.id}/setup/`))
     .then((setup) => now()?.id === call.id && useCall.setState({ setup }))
     .catch(() => void hangUp())
 }
@@ -46,6 +51,7 @@ export function onCall(c: Call) {
     useCall.setState({ call: c, setup: null, inside: false, small: false })
     loop(c.caller === id ? 'calling' : 'ring')
     if (c.caller !== id) tellPhone(c)
+    if (c.caller === id) early = { id: c.id, setup: post<CallSetup>(`/api/calls/${c.id}/setup/`).catch(() => null) }
     clearTimeout(timer)
     timer = setTimeout(() => (c.caller === id ? void hangUp() : now()?.id === c.id && clear()), RING_MS)
     return
@@ -101,7 +107,9 @@ export async function answer() {
   if (!c) return
   quiet()
   try {
-    const joined = await post<Call>(`/api/calls/${c.id}/answer/`)
+    const reply = post<Call>(`/api/calls/${c.id}/answer/`)
+    if (!c.group) early = { id: c.id, setup: reply.then((r) => r.setup ?? null).catch(() => null) } // the live update may come first
+    const joined = await reply
     if (c.group) enter(joined)
     onCall(joined)
   } catch (e) {

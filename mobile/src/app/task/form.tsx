@@ -99,13 +99,13 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
     if (!title.trim()) return setMissing('Write what needs to be done.');
     if (to === 'person' && !person) return setMissing('Choose who should do it.');
     if (to === 'group' && !everyone && !some.length) return setMissing('Choose at least one person.');
-    if (to === 'desk' && !desk) return setMissing('Choose a desk.');
+    if (to === 'desk' && !desk) return setMissing('Choose a department.');
     setMissing('');
     const more = step.trim() ? [...steps, step.trim()] : steps;
     const body: TaskInput = {
       title: title.trim(), notes: notes.trim(), priority, repeat: day ? repeat : 'none', due_at: day?.toISOString() ?? null,
       alarm_before: day && timed && alarm >= 0 ? alarm : null, private: to === 'me' && secret, desk: to === 'desk' ? desk : '',
-      // Keep the current assignee unless the desk changed.
+      // Keep the current assignee unless the department changed.
       assignee: to === 'me' ? user.id : to === 'person' ? person : to === 'desk' && task?.desk === desk ? task.assignee : null,
       ...(to === 'group' && (everyone ? { everyone } : { people: some })),
       ...(!task && more.length ? { steps: more } : {}),
@@ -127,7 +127,7 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
       <Field label="What needs to be done" value={title} onChangeText={setTitle} maxLength={200} autoFocus={!task && !ai} placeholder="Reissue the Doha ticket for Mrs. Karki" error={wrong('title')} />
       <View style={{ gap: 12 }}>
         <Txt weight={600} size={14.5}>Who does it</Txt>
-        {!task?.group && <Pick<To> label="Who does it" value={to} onChange={(v) => { setTo(v); setMissing(''); }} options={[{ value: 'me', label: 'Me' }, { value: 'person', label: 'One person' }, ...(user.manages && !task ? [{ value: 'group' as const, label: 'Group' }] : []), { value: 'desk', label: 'Desk' }]} />}
+        {!task?.group && <Pick<To> label="Who does it" value={to} onChange={(v) => { setTo(v); setMissing(''); }} options={[{ value: 'me', label: 'Me' }, { value: 'person', label: 'One person' }, ...(user.manages && !task ? [{ value: 'group' as const, label: 'Group' }] : []), { value: 'desk', label: 'Department' }]} />}
         {to === 'group' && (
           <Card>
             <SwitchRow label="All staff" hint={`${people.length} people, and everyone who joins while it is open`} on={everyone} onChange={(on) => { setEveryone(on); setMissing(''); }} />
@@ -147,8 +147,8 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
         {to === 'person' && <Select label="Colleague" value={person} onChange={setPerson} find={people.length > 8} options={people.map((p) => ({ value: p.id, label: p.name, hint: p.role_name }))} />}
         {to === 'desk' && (
           <>
-            <Select label="Desk" value={desk || null} onChange={setDesk} options={desks.map((d) => ({ value: d.value, label: d.label, icon: DESK_ICON[d.value], hint: `${d.people === 1 ? '1 person' : `${d.people} people`}, ${d.open} open` }))} />
-            <Txt size={13.5} tone="soft">Everyone at the desk sees it. The first one to take it does it.</Txt>
+            <Select label="Department" value={desk || null} onChange={setDesk} options={desks.map((d) => ({ value: d.value, label: d.label, icon: DESK_ICON[d.value], hint: `${d.people === 1 ? '1 person' : `${d.people} people`}, ${d.open} open` }))} />
+            <Txt size={13.5} tone="soft">Everyone in the department sees it. The first one to take it does it.</Txt>
           </>
         )}
         {to === 'me' && <SwitchRow label="Private" hint="Hidden from everyone, managers too" on={secret} onChange={setSecret} />}

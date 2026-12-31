@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from core.models import User
 
+from . import services
 from .models import Comment, Event, Step, Task
 
 
@@ -39,6 +40,8 @@ class TaskSerializer(serializers.ModelSerializer):
     parts_all = serializers.IntegerField(read_only=True, default=0)
     parts_done = serializers.IntegerField(read_only=True, default=0)
     may_edit = serializers.SerializerMethodField()
+    may_work = serializers.SerializerMethodField()
+    may_pass = serializers.SerializerMethodField()
     # Group task: selected people or all staff.
     people = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True, required=False, write_only=True)
     everyone = serializers.BooleanField(required=False)
@@ -48,7 +51,7 @@ class TaskSerializer(serializers.ModelSerializer):
         validators = []  # who has a part of a group is decided in services.py, never by the form
         fields = [
             "id", "title", "notes", "status", "priority", "due_at", "repeat", "alarm_before", "alarm_at", "alarm", "private", "desk", "desk_name",
-            "assignee", "assignee_name", "created_by", "created_by_name", "created_at", "done_at", "steps_all", "steps_done", "comments_all", "may_edit",
+            "assignee", "assignee_name", "created_by", "created_by_name", "created_at", "done_at", "steps_all", "steps_done", "comments_all", "may_edit", "may_work", "may_pass",
             "group", "everyone", "people", "part_of", "removed", "parts_all", "parts_done", "seen_at", "started_at",
         ]
         read_only_fields = ["status", "alarm_at", "alarm", "created_by", "created_at", "done_at", "group", "part_of", "removed", "seen_at", "started_at"]
@@ -56,6 +59,12 @@ class TaskSerializer(serializers.ModelSerializer):
     def get_may_edit(self, task) -> bool:
         me = self.context["request"].user
         return not task.part_of_id and (me.manages or task.created_by_id == me.pk)
+
+    def get_may_work(self, task) -> bool:
+        return services.may_work(task, self.context["request"].user)
+
+    def get_may_pass(self, task) -> bool:
+        return services.may_pass(task, self.context["request"].user)
 
     def validate_title(self, title):
         return " ".join(title.split())
@@ -76,7 +85,7 @@ class TaskSerializer(serializers.ModelSerializer):
             if task and not task.group:
                 raise serializers.ValidationError({"people": ["Make a new task for a group."]})
             if data.get("assignee") or data.get("desk") or data.get("private"):
-                raise serializers.ValidationError({"people": ["A group task has no desk and no single person, and is not private."]})
+                raise serializers.ValidationError({"people": ["A group task has no department and no single person, and is not private."]})
         elif task and task.group:
             if data.get("assignee") or data.get("desk") or data.get("private"):
                 raise serializers.ValidationError({"people": ["This is a group task. Change its people instead."]})
@@ -102,6 +111,24 @@ class NewTaskSerializer(TaskSerializer):
 
     class Meta(TaskSerializer.Meta):
         fields = [*TaskSerializer.Meta.fields, "steps"]
+
+
+class PassSerializer(serializers.Serializer):
+    """Where a task goes next: a department or a person."""
+
+    desk = serializers.ChoiceField(choices=Task._meta.get_field("desk").choices, required=False)
+    assignee = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), required=False)
+    note = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+
+    def validate(self, data):
+        me, task, person = self.context["request"].user, self.context["task"], data.get("assignee")
+        if bool(person) == bool(data.get("desk")):
+            raise serializers.ValidationError({"desk": ["Choose a department or a person."]})
+        if person and (person.company_id != me.company_id or not person.is_active):
+            raise serializers.ValidationError({"assignee": ["Choose someone from your team."]})
+        if (person and person.pk == task.assignee_id) or (not person and not task.assignee_id and task.desk == data["desk"]):
+            raise serializers.ValidationError({"assignee" if person else "desk": ["The task is there already."]})
+        return data
 
 
 class PartSerializer(serializers.ModelSerializer):

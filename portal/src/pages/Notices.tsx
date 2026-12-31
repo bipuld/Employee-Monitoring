@@ -1,4 +1,4 @@
-import { AlarmClock, Ban, CalendarDays, CalendarPlus, BellOff, CheckCheck, CircleCheck, Clock, Inbox, ListTodo, Mail, MessageSquare, PenLine, PhoneMissed, UserMinus, UserPlus, Users, type LucideIcon } from 'lucide-react'
+import { AlarmClock, Ban, CalendarDays, CalendarPlus, BellOff, CheckCheck, CircleCheck, Clock, Inbox, ListTodo, Mail, MessageSquare, PenLine, PhoneMissed, UserMinus, UserPlus, Users, type LucideIcon, Forward, Hand, Undo2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { useOpenTask } from '../components/Task'
@@ -10,7 +10,7 @@ import type { Notice } from '../lib/types'
 
 const ICON: Record<string, LucideIcon> = {
   task_new: ListTodo, task_desk: Inbox, task_changed: PenLine, task_done: CircleCheck, task_comment: MessageSquare, task_alarm: AlarmClock, task_late: Clock, missed_call: PhoneMissed, joined: UserPlus,
-  task_blocked: Ban, task_all: Users, task_removed: UserMinus, mail_new: Mail, event_new: CalendarPlus, event_soon: CalendarDays,
+  task_blocked: Ban, task_all: Users, task_removed: UserMinus, task_taken: Hand, task_passed: Forward, task_back: Undo2, mail_new: Mail, event_new: CalendarPlus, event_soon: CalendarDays,
 }
 
 export function Notices() {

@@ -1,13 +1,19 @@
+import base64
 import imaplib
+import io
+import json
 from email.message import EmailMessage
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.parse import parse_qsl, urlsplit
 
 from django.core.cache import cache
+from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
 
 from core.models import Company, Notification, User
 
-from . import box, tasks
+from . import box, google, tasks
 from .models import MailAccount
 
 
@@ -187,3 +193,89 @@ class Mail(APITestCase):
         self.company.mail_provider = "own"
         with patch("inbox.box.socket.getaddrinfo", return_value=[(0, 0, 0, "", ("192.168.1.5", 993))]), self.assertRaises(box.MailProblem):
             box.hosts(self.company)
+
+
+def id_token(address, sure=True):
+    body = base64.urlsafe_b64encode(json.dumps({"email": address, "email_verified": sure}).encode()).decode().rstrip("=")
+    return f"x.{body}.x"
+
+
+@override_settings(GOOGLE_CLIENT_ID="id", GOOGLE_CLIENT_SECRET="secret", PUBLIC_URL="https://staff.example.com")
+class WithGoogle(APITestCase):
+    def setUp(self):
+        cache.clear()
+        google._passes.clear()
+        self.company = Company.objects.create(name="Office", email_domain="office.example")
+        self.resa, self.boss = (User.objects.create_user(f"98000002{n:02d}", "a-long-pass-1", name=name, company=self.company, email=f"{name}@office.example") for n, name in enumerate(("resa", "boss")))
+        self.server = FakeServer(letter())
+
+    def tearDown(self):
+        for u in (self.resa, self.boss):
+            box.forget(u.pk)
+
+    def as_(self, user):
+        client = APIClient()
+        client.force_authenticate(user)
+        return client
+
+    def begin(self, user, **body):
+        url = self.as_(user).post("/api/mail/google/", body, format="json").data["url"]
+        return dict(parse_qsl(urlsplit(url).query))
+
+    def finish(self, user, state, address="resa@office.example", scope=google.MAIL, sure=True):
+        found = {"scope": f"openid email {scope}", "id_token": id_token(address, sure), "refresh_token": "keep-this", "access_token": "first", "expires_in": 3600}
+        with patch("inbox.google.call", return_value=found) as self.call, patch("inbox.box.dial", return_value=self.server) as self.dial:
+            return self.as_(user).put("/api/mail/google/", {"code": "c", "state": state}, format="json")
+
+    def test_connect_read_and_send_without_a_password(self):
+        asked = self.begin(self.resa)
+        self.assertEqual((asked["redirect_uri"], asked["login_hint"], asked["access_type"]), ("https://staff.example.com/api/mail/google/back/", "resa@office.example", "offline"))
+        r = self.finish(self.resa, asked["state"])
+        self.assertEqual((r.status_code, r.data["connected"], r.data["address"]), (200, True, "resa@office.example"))
+        row = MailAccount.objects.get(user=self.resa)
+        self.assertEqual((row.kind, box.unseal(row.secret)), ("google", "keep-this"))
+        self.assertNotIn("keep-this", row.secret)
+        with patch("inbox.google.call", return_value={"access_token": "second", "expires_in": 3600}) as call, patch("inbox.box.dial", return_value=self.server) as dial:
+            self.assertEqual(len(self.as_(self.resa).get("/api/mail/list/").data["messages"]), 1)
+            self.assertEqual(dial.call_args.kwargs, {"token": "second"})
+            sent = self.as_(self.resa).post("/api/mail/send/", {"to": ["guest@example.com"], "subject": "Hi", "text": "Hello"}, format="json")
+            self.assertEqual(sent.status_code, 200)
+            self.assertEqual(call.call_args.args[0], google.SEND)
+            self.assertEqual(call.call_count, 2)  # one renewal, one email
+        with patch("inbox.google.call") as call:
+            self.as_(self.resa).delete("/api/mail/")
+            self.assertEqual(call.call_args.args[0], google.REVOKE)
+
+    def test_a_link_of_someone_else_connects_nothing(self):
+        state = self.begin(self.boss)["state"]
+        self.assertEqual(self.finish(self.resa, state).status_code, 400)
+        self.assertEqual(self.finish(self.resa, "made-up").status_code, 400)
+        self.assertFalse(self.call.called or MailAccount.objects.exists())
+
+    def test_only_a_confirmed_address_of_the_company(self):
+        state = self.begin(self.resa)["state"]
+        for extra in ({"address": "resa@gmail.com"}, {"address": "resa@other-office.example"}, {"sure": False}, {"scope": ""}):
+            self.assertEqual(self.finish(self.resa, state, **extra).status_code, 400, extra)
+        self.assertFalse(MailAccount.objects.exists())
+
+    def test_taken_back_at_google(self):
+        self.finish(self.resa, self.begin(self.resa)["state"])
+        gone = HTTPError(google.TOKENS, 400, "", {}, io.BytesIO(b'{"error": "invalid_grant"}'))
+        with patch("inbox.google.call", side_effect=gone):
+            r = self.as_(self.resa).get("/api/mail/list/")
+        self.assertEqual((r.status_code, r.data["code"]), (409, "reconnect"))
+        self.assertTrue(MailAccount.objects.get(user=self.resa).broken)
+
+    def test_the_way_back(self):
+        web, app = self.begin(self.resa)["state"], self.begin(self.resa, app=True)["state"]
+        r = self.client.get("/api/mail/google/back/", {"code": "a&b", "state": web})
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(r["Location"].startswith("/mail?") and "code=a%26b" in r["Location"])
+        self.assertContains(self.client.get("/api/mail/google/back/", {"code": "c", "state": app}), "staffmanagement://mail?")
+        self.assertIn("refused=1", self.client.get("/api/mail/google/back/", {"error": "access_denied", "state": web})["Location"])
+        self.assertEqual(self.client.get("/api/mail/google/back/", {"code": "c", "state": "x"}).status_code, 400)
+
+    @override_settings(GOOGLE_CLIENT_ID="")
+    def test_not_offered_without_a_client(self):
+        self.assertFalse(self.as_(self.resa).get("/api/mail/").data["google"])
+        self.assertEqual(self.as_(self.resa).post("/api/mail/google/").status_code, 400)

@@ -21,9 +21,9 @@ S = Task.Status
 class TaskForm(forms.ModelForm):
     request = None
     company = forms.ModelChoiceField(Company.objects.none(), widget=UnfoldAdminSelectWidget)
-    send_to = forms.ChoiceField(label="Who does it", choices=[("everyone", "All staff"), ("people", "One person or a group"), ("desk", "A desk")], widget=UnfoldAdminRadioSelectWidget, initial="everyone")
+    send_to = forms.ChoiceField(label="Who does it", choices=[("everyone", "All staff"), ("people", "One person or a group"), ("desk", "A department")], widget=UnfoldAdminRadioSelectWidget, initial="everyone")
     people = PersonChoices(User.objects.none(), required=False, widget=UnfoldAdminSelectMultipleWidget(attrs={"size": 9}), help_text="Hold Ctrl to choose several. With two or more, each has a part of their own.")
-    desk = forms.ChoiceField(required=False, choices=[("", "Choose a desk"), *((d.value, d.label) for d in DESKS)], widget=UnfoldAdminSelectWidget, help_text="Everyone at the desk sees it. The first one to take it does it.")
+    desk = forms.ChoiceField(required=False, choices=[("", "Choose a department"), *((d.value, d.label) for d in DESKS)], widget=UnfoldAdminSelectWidget, help_text="Everyone in the department sees it. The first one to take it does it.")
     checklist = forms.CharField(label="Steps", required=False, widget=UnfoldAdminTextareaWidget(attrs={"rows": 4}), help_text="One on each line.")
 
     class Meta:
@@ -59,13 +59,13 @@ class TaskForm(forms.ModelForm):
         if to == "people" and not people:
             self.add_error("people", "Choose at least one person.")
         elif to == "desk" and not data.get("desk"):
-            self.add_error("desk", "Choose a desk.")
+            self.add_error("desk", "Choose a department.")
         elif to == "everyone":
             body["everyone"] = True
         elif to == "desk":
             body["desk"] = data["desk"]
             if task.pk and task.desk != data["desk"]:
-                body["assignee"] = None  # someone who took it keeps it while the desk stays the same
+                body["assignee"] = None  # someone who took it keeps it while the department stays the same
         elif len(people) > 1 or task.group:
             body["people"] = people
         else:
@@ -229,7 +229,7 @@ class TaskAdmin(ModelAdmin):
 
     def delete_model(self, request, obj):
         with transaction.atomic():
-            services.delete(self._locked(obj.pk))
+            services.delete(self._locked(obj.pk), request.user)
 
     def delete_queryset(self, request, rows):
         for pk in list(rows.values_list("pk", flat=True)):

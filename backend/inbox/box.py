@@ -67,16 +67,26 @@ def hosts(company):
     return host, host
 
 
-def dial(company, address, password):
+def bearer(address, token):
+    """Answer for XOAUTH2. A second question from the server only carries the reason for a refusal."""
+    return lambda question=None: "" if question else f"user={address}\1auth=Bearer {token}\1\1"
+
+
+def dial(company, address, password="", token=""):
     imap, _ = hosts(company)
     try:
         conn = imaplib.IMAP4_SSL(imap, 993, ssl_context=ssl.create_default_context(), timeout=TIMEOUT)
     except (OSError, imaplib.IMAP4.error) as e:
         raise MailProblem("unreachable", "The mail server cannot be reached. Try again in a minute.") from e
     try:
-        conn.login(address, password)
+        if token:
+            conn.authenticate("XOAUTH2", lambda question: bearer(address, token)(question).encode())
+        else:
+            conn.login(address, password)
     except imaplib.IMAP4.error as e:
         hang_up(conn)
+        if token:
+            raise MailProblem("refused", "Google did not open this mailbox. The administrator of your Google Workspace may have to allow IMAP.") from e
         help_ = " Use an app password from your Google account, not your usual password." if company.mail_provider == "google" else ""
         raise MailProblem("refused", f"The mail server did not accept this address and password.{help_}") from e
     except (OSError, UnicodeError) as e:
@@ -106,6 +116,14 @@ def forget(user_id):
         hang_up(line.conn)
 
 
+def key_of(account):
+    if account.kind == "google":
+        from . import google
+
+        return {"token": google.access(account)}
+    return {"password": unseal(account.secret)}
+
+
 @contextmanager
 def line_of(account):
     """Reuse one IMAP connection per user for a few minutes, since login is slow."""
@@ -124,7 +142,7 @@ def line_of(account):
                 line.conn = None
         try:
             if line.conn is None:
-                line.conn = dial(account.user.company, account.address, unseal(account.secret))
+                line.conn = dial(account.user.company, account.address, **key_of(account))
             yield line.conn
             line.used = time.monotonic()
         except (OSError, imaplib.IMAP4.error) as e:
@@ -364,6 +382,11 @@ def send(account, to, cc, subject, text, reply=None):
         if old["Message-ID"]:
             message["In-Reply-To"] = text_of(old["Message-ID"])
             message["References"] = text_of(f"{old['References'] or ''} {old['Message-ID']}")
+    if account.kind == "google":
+        from . import google
+
+        google.send(account, message)
+        return []
     try:
         with smtplib.SMTP_SSL(hosts(company)[1], 465, context=ssl.create_default_context(), timeout=TIMEOUT) as server:
             server.login(account.address, unseal(account.secret))

@@ -37,7 +37,7 @@ export default function Invite() {
       <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" error={e('email')} />
       <Field label="Phone number, if you know it" value={phone} onChangeText={setPhone} keyboardType="phone-pad" error={e('phone')} />
       <Select label="Role" value={role} onChange={setRole} options={roles.map((r) => ({ ...r, icon: DESK_ICON[r.value] }))} />
-      <Txt size={13.5} tone="soft">The role decides which desk they work at. IT managers also see the overview and can invite.</Txt>
+      <Txt size={13.5} tone="soft">The role decides which department they work at. IT managers also see the overview and can invite.</Txt>
       {go.isError && !['name', 'email', 'phone'].some(e) && <Wrong>{problem(go.error)}</Wrong>}
       <Button kind="main" title="Send invitation" busy={go.isPending} disabled={!name || !email} onPress={() => go.mutate()} />
     </Body>

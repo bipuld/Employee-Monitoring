@@ -34,7 +34,7 @@ export function Overview() {
           <section className="stats" aria-label="The company now">
             <Stat icon={ListTodo} tone="blue" label="Open" value={t.open} more={`${t.today} due by tonight`} to="/tasks" />
             <Stat icon={Clock} tone="red" label="Late" value={t.late} more={t.late ? 'past their time' : 'everything on time'} off={!t.late} to="/tasks" />
-            <Stat icon={Hand} tone="amber" label="Waiting at a desk" value={t.waiting} more="nobody has taken them" off={!t.waiting} to="/desks" />
+            <Stat icon={Hand} tone="amber" label="Waiting in a department" value={t.waiting} more="nobody has taken them" off={!t.waiting} to="/desks" />
             <Stat icon={Ban} tone="violet" label="Blocked" value={t.blocked} more="need help to go on" off={!t.blocked} to="/tasks" />
             <Stat icon={CircleCheck} tone="green" label="Done in 7 days" value={t.done} more={`${t.done_today} today`} off={!t.done} to="/tasks" />
           </section>
@@ -52,7 +52,7 @@ export function Overview() {
           </div>
           <div className="cols">
             <section className="box">
-              <h2>Desks</h2>
+              <h2>Departments</h2>
               <Desks rows={data.desks} />
             </section>
             <section className="box">

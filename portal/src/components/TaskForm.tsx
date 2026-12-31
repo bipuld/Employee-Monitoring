@@ -85,7 +85,7 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
     e.preventDefault()
     if (to === 'person' && !person) return setMissing('Choose who should do it.')
     if (to === 'group' && !everyone && !some.length) return setMissing('Choose at least one person.')
-    if (to === 'desk' && !desk) return setMissing('Choose a desk.')
+    if (to === 'desk' && !desk) return setMissing('Choose a department.')
     setMissing('')
     const more = step.trim() ? [...steps, step.trim()] : steps
     const body: TaskInput = {
@@ -94,7 +94,7 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
       alarm_before: day && time && alarm >= 0 ? alarm : null,
       private: to === 'me' && secret,
       desk: to === 'desk' ? desk : '',
-      // Keep the current assignee unless the desk changed.
+      // Keep the current assignee unless the department changed.
       assignee: to === 'me' ? user.id : to === 'person' ? +person : to === 'desk' && task?.desk === desk ? task.assignee : null,
       ...(to === 'group' && (everyone ? { everyone } : { people: some })),
       ...(!task && more.length ? { steps: more } : {}),
@@ -123,7 +123,7 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
               label="Who does it" value={to} onChange={(v) => { setTo(v); setMissing('') }}
               options={[
                 { value: 'me', label: 'Me', icon: UserIcon }, { value: 'person', label: 'One person', icon: UserRound },
-                ...(user.manages && !task ? [{ value: 'group' as const, label: 'Group or all staff', icon: Users }] : []), { value: 'desk', label: 'A desk', icon: Inbox },
+                ...(user.manages && !task ? [{ value: 'group' as const, label: 'Group or all staff', icon: Users }] : []), { value: 'desk', label: 'A department', icon: Inbox },
               ]}
             />
           )}
@@ -149,11 +149,11 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
           )}
           {to === 'desk' && (
             <>
-              <select className="input" aria-label="Desk" value={desk} onChange={(e) => setDesk(e.target.value)}>
-                <option value="">Choose a desk</option>
+              <select className="input" aria-label="Department" value={desk} onChange={(e) => setDesk(e.target.value)}>
+                <option value="">Choose a department</option>
                 {desks.map((d) => <option key={d.value} value={d.value}>{d.label} ({d.people === 1 ? '1 person' : `${d.people} people`}, {d.open} open)</option>)}
               </select>
-              <p className="field-hint">Everyone at the desk sees it. The first one to take it does it.</p>
+              <p className="field-hint">Everyone in the department sees it. The first one to take it does it.</p>
             </>
           )}
           {to === 'me' && <Switch label="Private" hint="Hidden from everyone, managers too" on={secret} onChange={setSecret} />}

@@ -8,7 +8,8 @@ const host = app ? null : window.parent !== window ? window.parent : null;
 const report = kind => { const m = JSON.stringify({ call: kind }); app ? app.postMessage(m) : host && host.postMessage(m, "*"); };
 const peers = new Map();
 const page = Math.random().toString(36).slice(2); // tells an app that was opened again from the one before
-let setup, text = {}, ws, stream, facing = "user", started, timer, closed = false;
+let setup, text = {}, ws, stream, facing = "user", started, timer, closed = false, warmed;
+const early = []; // signals that arrived before the camera and microphone were open
 
 const state = s => { $("state").textContent = s || ""; };
 // In the phone app, signalling goes through the native side instead of a WebSocket here.
@@ -17,16 +18,26 @@ const send = m => app ? app.postMessage(JSON.stringify({ call: "signal", data: {
 const note = what => send({ kind: "log", what });
 
 // Prefer HD. WebRTC reduces the quality on slow networks.
-const CAMERA = () => ({ facingMode: facing, width: { ideal: setup.group ? 960 : 1280 }, height: { ideal: setup.group ? 540 : 720 }, frameRate: { ideal: 30, max: 30 } });
+const CAMERA = () => { const group = setup && setup.group; return { facingMode: facing, width: { ideal: group ? 960 : 1280 }, height: { ideal: group ? 540 : 720 }, frameRate: { ideal: 30, max: 30 } }; };
+const VOICE = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
 async function media(video) {
   if (!navigator.mediaDevices) throw Object.assign(new Error(), { name: "Insecure" });
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const ready = await warmed;
+  if (ready) {
+    if (!ready.getAudioTracks().length) (await navigator.mediaDevices.getUserMedia({ audio: VOICE })).getTracks().forEach(t => ready.addTrack(t));
+    return ready;
+  }
   if (video) {
-    try { return await navigator.mediaDevices.getUserMedia({ audio, video: CAMERA() }); }
+    try { return await navigator.mediaDevices.getUserMedia({ audio: VOICE, video: CAMERA() }); }
     catch { /* no camera, or not allowed: go on with voice */ }
   }
-  return navigator.mediaDevices.getUserMedia({ audio });
+  return navigator.mediaDevices.getUserMedia({ audio: VOICE });
+}
+// The caller's camera opens while it still rings, because a camera needs a second or more to start.
+function warm({ audio, video }) {
+  if (setup || warmed || closed || !navigator.mediaDevices || !(audio || video)) return;
+  warmed = navigator.mediaDevices.getUserMedia({ ...(audio && { audio: VOICE }), ...(video && { video: CAMERA() }) }).catch(() => null);
 }
 
 const photo = who => who && who.photo ? (setup.base || location.origin) + who.photo : "";
@@ -46,12 +57,13 @@ async function start(s) {
   if (!s.group) face($("alone"), { name: s.name, photo: s.photo });
   for (const [id, label] of [["mic", text.mic], ["cam", text.cam], ["flip", text.flip], ["end", text.end]]) { $(id).ariaLabel = label; $(id).title = label; }
   state(text.connecting);
+  join(s.ticket); // at the same time as the camera, to connect sooner
   try { stream = await media(s.video); }
-  catch (e) { state(e.name === "Insecure" ? text.insecure : text.denied); report("blocked"); return; }
+  catch (e) { state(e.name === "Insecure" ? text.insecure : text.denied); closed = true; ws && ws.close(); report("blocked"); return; }
   if (closed) return stream.getTracks().forEach(t => t.stop());
   stream.getTracks().forEach(t => { t.contentHint = t.kind === "video" ? "motion" : "speech"; });
   buttons();
-  join(s.ticket);
+  early.splice(0).forEach(signal);
 }
 
 // Join signalling, also used to reconnect with a new ticket.
@@ -66,7 +78,7 @@ function join(ticket) {
   ws.onmessage = e => signal(JSON.parse(e.data));
 }
 function joined() {
-  note(`joined with ${stream.getTracks().map(t => t.kind).join(" and ")}`);
+  note("joined");
   if (setup.group && !peers.size) state(text.waiting);
 }
 const lost = () => { if (!closed) setTimeout(() => closed || report("ticket"), 1500); };
@@ -80,7 +92,9 @@ function meet(who) {
   p = { who, waits: setup.me.id > who.id, queue: Promise.resolve(), making: false, lost: 0, all: 0, con: Math.random().toString(36).slice(2) };
   const pc = p.pc = new RTCPeerConnection({ iceServers: setup.ice, iceCandidatePoolSize: 1, bundlePolicy: "max-bundle" });
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
-  if (!stream.getVideoTracks().length) pc.addTransceiver("video", { direction: "recvonly" });
+  // Room for a camera that is switched on later. Only the side that makes the offer adds it: the other
+  // side gets it from the offer, and one of its own would never be connected to anything.
+  if (!p.waits && !stream.getVideoTracks().length) pc.addTransceiver("video", { direction: "sendrecv" });
   p.tile = document.createElement("div"); p.tile.className = "tile";
   p.video = document.createElement("video"); p.video.autoplay = p.video.playsInline = true; p.video.srcObject = new MediaStream();
   p.face = document.createElement("div"); p.face.className = "face"; face(p.face, who);
@@ -89,7 +103,7 @@ function meet(who) {
   $("grid").append(p.tile);
   pc.ontrack = e => { p.video.srcObject.addTrack(e.track); e.track.onmute = e.track.onunmute = () => faces(p); faces(p); };
   pc.onicecandidate = e => e.candidate && send({ kind: "ice", to: who.id, candidate: e.candidate });
-  pc.onnegotiationneeded = () => offer(p);
+  pc.onnegotiationneeded = () => { if (pc.signalingState === "stable") offer(p); }; // it comes again once stable
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
     note(`${s}${setup.group ? ` with ${who.name}` : ""}`);
@@ -118,15 +132,19 @@ function arrange() {
 async function offer(p) {
   if (p.waits) return send({ kind: "hello", to: p.who.id });
   if (p.making) return;
+  const lost = ["disconnected", "failed"].includes(p.pc.connectionState);
+  // Still waiting for an answer: the offer may have been lost, so send the same one again.
+  if (!lost && p.pc.signalingState === "have-local-offer") return send({ kind: "offer", to: p.who.id, con: p.con, sdp: p.pc.localDescription });
   p.making = true;
-  if (["disconnected", "failed"].includes(p.pc.connectionState)) p.pc.restartIce();
+  if (lost) p.pc.restartIce();
   try { await p.pc.setLocalDescription(); send({ kind: "offer", to: p.who.id, con: p.con, sdp: p.pc.localDescription }); } finally { p.making = false; }
 }
 // Raise Chrome's low initial video bitrate.
 const sharper = d => ({ type: d.type, sdp: d.sdp.replace(/a=rtpmap:(\d+) VP8\/90000\r\n/g, (line, id) => `${line}a=fmtp:${id} x-google-start-bitrate=${setup.group ? 400 : 800}\r\n`) });
 
 function signal(m) {
-  if (closed || !stream) return;
+  if (closed) return;
+  if (m.kind !== "moved" && !stream) return early.push(m);
   if (m.kind === "moved") { stop(); return report("moved"); }
   if (!m.from) return;
   let p = peers.get(m.from.id);
@@ -146,6 +164,9 @@ function signal(m) {
   if (m.kind === "cam") { p.dark = !m.on; return faces(p); }
   p.queue = p.queue.then(() => handle(p, m)).catch(e => console.warn("signal", e.name));
 }
+// Agree on video in both directions from the start, so a camera that is switched on later shows at once.
+const videoSlot = pc => pc.getTransceivers().find(t => t.receiver.track.kind === "video" && t.currentDirection !== "stopped");
+const keepOpen = pc => { const slot = videoSlot(pc); if (slot && slot.direction === "recvonly") slot.direction = "sendrecv"; };
 async function handle(p, m) {
   const { pc } = p, to = p.who.id;
   if (m.kind === "hello") {
@@ -153,7 +174,7 @@ async function handle(p, m) {
     if (["failed", "closed"].includes(pc.connectionState)) pc.restartIce();
     return p.waits ? (m.to ? undefined : send({ kind: "hello", to })) : offer(p);
   }
-  if (m.kind === "offer") { await pc.setRemoteDescription(sharper(m.sdp)); await pc.setLocalDescription(); send({ kind: "answer", to, sdp: pc.localDescription }); }
+  if (m.kind === "offer") { await pc.setRemoteDescription(sharper(m.sdp)); keepOpen(pc); await pc.setLocalDescription(); send({ kind: "answer", to, sdp: pc.localDescription }); }
   if (m.kind === "answer" && pc.signalingState === "have-local-offer") await pc.setRemoteDescription(sharper(m.sdp));
   if (m.kind === "ice" && m.candidate) await pc.addIceCandidate(m.candidate).catch(() => {});
 }
@@ -205,7 +226,9 @@ setInterval(() => {
     if (p.pc.connectionState !== "connected") continue;
     const seen = p.video.getVideoPlaybackQuality ? p.video.getVideoPlaybackQuality().totalVideoFrames : p.video.currentTime;
     p.count = seen === p.seen ? (p.count || 0) + 1 : 0; p.seen = seen;
-    if (p.count === 2 || (p.count > 2 && p.count % 5 === 0)) revive(p);
+    // Only when a picture should be there: attaching it again interrupts the sound for a moment.
+    const expected = !p.dark && p.video.srcObject.getVideoTracks().some(t => !t.muted);
+    if (expected && (p.count === 2 || (p.count > 2 && p.count % 5 === 0))) revive(p);
     const still = p.count >= 3;
     if (still !== !!p.still) { p.still = still; faces(p); }
   }
@@ -228,7 +251,7 @@ async function newCamera() {
   v.contentHint = "motion";
   stream.addTrack(v);
   for (const { pc } of peers.values()) {
-    const slot = pc.getTransceivers().find(t => t.receiver.track.kind === "video");
+    const slot = videoSlot(pc);
     if (slot) { await slot.sender.replaceTrack(v); slot.direction = "sendrecv"; } else pc.addTrack(v, stream);
   }
   quality();
@@ -254,10 +277,11 @@ window.addEventListener("pagehide", stop);
 window.addEventListener("message", e => {
   if (!app && e.source !== window.parent) return;
   const d = typeof e.data === "string" ? (() => { try { return JSON.parse(e.data); } catch { return null; } })() : e.data;
+  if (d && d.smsWarm) warm(d.smsWarm);
   if (d && d.smsCall) start(d.smsCall);
   if (d && d.smsTicket) join(d.smsTicket);
 });
 // Restart ICE when the network changes.
 window.addEventListener("online", () => peers.forEach(offer));
-Object.assign(window, { smsStart: start, smsOpen: () => stream && joined(), smsSignal: signal, smsLost: lost, smsTicket: join });
+Object.assign(window, { smsWarm: warm, smsStart: start, smsOpen: () => stream && joined(), smsSignal: signal, smsLost: lost, smsTicket: join });
 report("ready");

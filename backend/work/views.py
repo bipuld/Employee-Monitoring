@@ -22,7 +22,7 @@ from core.views import IsManager, IsMember
 
 from . import services
 from .models import Comment, Step, Task
-from .serializers import CommentSerializer, NewTaskSerializer, StepSerializer, TaskDetailSerializer, TaskSerializer
+from .serializers import CommentSerializer, NewTaskSerializer, PassSerializer, StepSerializer, TaskDetailSerializer, TaskSerializer
 
 S = Task.Status
 CACHE_SECONDS = 20  # any change to a task or a person clears it earlier
@@ -166,7 +166,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         task = self.edit()
-        services.delete(task)
+        services.delete(task, request.user)
         return Response(status=204)
 
     @extend_schema(request=inline_serializer("TaskStatus", {"status": serializers.ChoiceField(S.choices)}), responses=TaskDetailSerializer)
@@ -194,6 +194,8 @@ class TaskViewSet(viewsets.ModelViewSet):
                 raise ValidationError({"status": ["Only the person who gave this task can cancel it or bring it back."]})
         elif S.CANCELLED in (status, task.status) and not may_edit:
             raise PermissionDenied("Only the person who made the task, or a manager, can cancel it or bring it back.")
+        else:
+            self.working(task)
         services.change_status(task, status, me)
         return self.answer(task.pk)
 
@@ -201,18 +203,36 @@ class TaskViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def take(self, request, pk=None):
-        """Claim a desk task. The first request wins."""
+        """Claim a department task. The first request wins."""
         me, task = request.user, self.locked()
         if not task.desk or (task.desk != me.role and not me.manages):
-            raise PermissionDenied("This task is not for your desk.")
+            raise PermissionDenied("This task is not for your department.")
         if task.assignee_id and task.assignee_id != me.pk:
             return Response({"code": "taken", "detail": f"{task.assignee.name} has it already."}, status=409)
+        if task.status not in Task.OPEN:
+            raise ValidationError({"detail": "This task is finished."})
         if task.assignee_id is None:
-            task.assignee = me
-            task.save()
-            services.log(task, me, "taken")
-            services.show(task)
+            services.take(task, me)
         return self.answer(task.pk)
+
+    def working(self, task):
+        if not services.may_work(task, self.request.user):
+            raise PermissionDenied(f"{task.assignee.name} has this task.")
+
+    @extend_schema(request=PassSerializer, responses=TaskDetailSerializer)
+    @action(detail=True, methods=["post"], url_path="pass")
+    @transaction.atomic
+    def pass_on(self, request, pk=None):
+        """Pass a task on to another department or person, with an optional note."""
+        me, task = request.user, self.locked()
+        if not services.may_pass(task, me):
+            raise PermissionDenied("Only the one who has this task, its maker or a manager can pass it on.")
+        body = PassSerializer(data=request.data, context={"request": request, "task": task})
+        body.is_valid(raise_exception=True)
+        d = body.validated_data
+        services.pass_on(task, me, d.get("desk", ""), d.get("assignee"), d["note"].strip())
+        # Who passes on a task of someone else may no longer see it.
+        return self.answer(task.pk) if self.get_queryset().filter(pk=task.pk).exists() else Response(status=204)
 
     @extend_schema(request=CommentSerializer, responses=TaskDetailSerializer)
     @action(detail=True, methods=["post"])
@@ -229,6 +249,8 @@ class TaskViewSet(viewsets.ModelViewSet):
         seen |= {i: p.assignee for i, p in parts.items() if p.assignee and p.assignee.is_active}
         if top.group and (me.pk == top.created_by_id or me.pk not in parts):
             talk |= set(parts)  # from the one who gave it: everyone hears it
+        if top.desk and not top.assignee_id:
+            talk |= {u.pk for u in services.at_desk(top)}  # nobody has it yet, so the whole desk hears it
         for i in talk - {me.pk, None}:
             if i in seen:
                 notify([seen[i]], "task_comment", name=me.name, title=top.title, text=body.validated_data["text"][:140], task=parts[i].pk if i in parts else top.pk, person=me.pk)
@@ -244,6 +266,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         task = self.locked()
         if task.part_of_id:
             raise PermissionDenied("The steps of a group task are the same for everyone.")
+        self.working(task)
         if task.group:
             self.edit()
         body = StepSerializer(data=request.data)
@@ -266,6 +289,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         row = get_object_or_404(Step, pk=step, task=task)
         if task.part_of_id and (request.method == "DELETE" or set(request.data) - {"done"} or task.assignee_id != request.user.pk or task.removed):
             raise PermissionDenied("Everyone ticks the steps of their own part. The steps themselves are the same for all.")
+        self.working(task)
         if task.group:
             self.edit()
             if request.method != "DELETE":

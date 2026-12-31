@@ -2,9 +2,10 @@ import { useMutation } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Lift } from '@/components/Lift';
 import { Button, Field, Mark, Txt, Wrong } from '@/components/ui';
 import { ApiError, open, problem, startSession, type Signed } from '@/lib/api';
 import { useColors } from '@/lib/theme';
@@ -17,7 +18,7 @@ export default function Login() {
   const go = useMutation({ mutationFn: () => open<Signed>('/api/auth/login/', { username: phone.trim(), password }), onSuccess: startSession });
   const wrong = go.error instanceof ApiError && go.error.status === 401;
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#16294F' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <Lift style={{ flex: 1, backgroundColor: '#16294F' }}>
       <StatusBar style="light" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
         <View style={{ paddingTop: edge.top + 26, paddingHorizontal: 24, paddingBottom: 26 }}>
@@ -35,6 +36,6 @@ export default function Login() {
           </View>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </Lift>
   );
 }

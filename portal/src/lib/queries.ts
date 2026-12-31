@@ -67,6 +67,14 @@ export const useTaskAction = () =>
     },
   })
 
+/** Pass a task on. The answer is empty when the task is no longer this person's to see. */
+export const usePassOn = () =>
+  useMutation({
+    mutationFn: ({ id, ...body }: { id: number; desk?: string; assignee?: number; note: string }) => api<TaskDetail | undefined>(`/api/tasks/${id}/pass/`, { method: 'POST', body }),
+    onSuccess: (t) => (t ? keep(t) : tasksChanged()),
+    onError: fail,
+  })
+
 /** Optimistic update, reconciled with the server response. */
 export async function setStatus(task: Pick<Task, 'id' | 'title' | 'status'>, status: Status, quiet = false) {
   const before = task.status

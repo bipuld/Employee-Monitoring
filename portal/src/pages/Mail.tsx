@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ImageOff, Inbox, ListPlus, Mail as MailIcon, MailOpen, Paperclip, PenLine, Reply, ReplyAll, Search, Send, Sparkles, Star, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { Button, Empty, Face, IconButton, Loading, Pick, Sheet, TextField, Trouble } from '../components/ui'
@@ -29,10 +29,27 @@ export function Mail() {
 }
 
 function Connect({ state }: { state: MailState }) {
+  const [params, set] = useSearchParams()
+  const joined = (s: MailState) => { cache.setQueryData(['mail-state'], s); again('mails'); toast({ title: 'Your mailbox is connected', tone: 'good' }) }
+  const ask = useMutation({
+    mutationFn: () => api<{ url: string }>('/api/mail/google/', { method: 'POST', body: {} }),
+    onSuccess: ({ url }) => location.assign(url),
+  })
+  const finish = useMutation({ mutationFn: (body: object) => api<MailState>('/api/mail/google/', { method: 'PUT', body, wait: WAIT }), onSuccess: joined })
+  // Google comes back here with a code that counts once.
+  const code = params.get('code')
+  const refused = useRef(params.has('refused')).current
+  const used = useRef('')
+  useEffect(() => {
+    if (!code || used.current === code) return
+    used.current = code
+    finish.mutate({ code, state: params.get('state') ?? '' })
+    set({}, { replace: true })
+  })
   const google = state.provider === 'google'
   const go = useMutation({
     mutationFn: (body: object) => api<MailState>('/api/mail/', { method: 'POST', body, wait: WAIT }),
-    onSuccess: (s) => { cache.setQueryData(['mail-state'], s); again('mails'); toast({ title: 'Your mailbox is connected', tone: 'good' }) },
+    onSuccess: joined,
   })
   const wrong = (f: string) => (go.error instanceof ApiError ? go.error.field(f) : undefined)
   function save(e: FormEvent<HTMLFormElement>) {
@@ -44,8 +61,18 @@ function Connect({ state }: { state: MailState }) {
       <div className="page page-narrow">
         <header className="page-head"><h1>{state.broken ? 'Connect your mailbox again' : 'Open your company email here'}</h1></header>
         <section className="box">
-          {state.broken && <p className="field-error">The mail server no longer accepts the saved password.</p>}
+          {state.broken && <p className="field-error">The mail server no longer lets us in.</p>}
           <p className="lead">Only you can read it. The owner and your colleagues cannot, and no email is copied into Staff Management System.</p>
+          {state.google && (
+            <div className="form">
+              <Button kind="main" icon={MailIcon} busy={ask.isPending || finish.isPending} onClick={() => ask.mutate()}>Continue with Google</Button>
+              <p className="field-hint">Sign in on Google's page with your address that ends with @{state.domain}, and tick the box for Gmail. No app password is needed. You can take it back at any time.</p>
+              {(ask.isError || finish.isError) && <p className="field-error" role="alert">{problem(ask.error ?? finish.error)}</p>}
+              {refused && !finish.isError && <p className="field-error" role="alert">You did not agree on Google's page, so nothing was connected.</p>}
+            </div>
+          )}
+          <details open={!state.google} className={state.google ? 'history' : 'plain'}>
+          {state.google && <summary>Use an app password instead</summary>}
           {google && (
             <ol className="how">
               <li>Switch on 2-step verification in your Google account, if it is off.</li>
@@ -57,8 +84,9 @@ function Connect({ state }: { state: MailState }) {
             <TextField label="Company email" name="address" type="email" required defaultValue={state.address} placeholder={`you@${state.domain}`} hint={`It ends with @${state.domain}.`} error={wrong('address')} />
             <TextField label={google ? 'App password' : 'Email password'} name="password" type="password" autoComplete="off" required error={wrong('password')} hint="It is kept encrypted, and only used to open your mailbox." />
             {go.isError && !wrong('address') && !wrong('password') && <p className="field-error" role="alert">{problem(go.error)}</p>}
-            <footer><Button kind="main" type="submit" busy={go.isPending}>Connect mailbox</Button></footer>
+            <footer><Button kind={state.google ? undefined : 'main'} type="submit" busy={go.isPending}>Connect mailbox</Button></footer>
           </form>
+          </details>
         </section>
       </div>
     </div>

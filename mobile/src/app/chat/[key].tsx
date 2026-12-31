@@ -1,9 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Image, KeyboardAvoidingView, Linking, Platform, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Image, Linking, Platform, Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Lift } from '@/components/Lift';
 import { Icon, IconButton, Loading, Trouble, Txt, Who } from '@/components/ui';
 import { me } from '@/lib/api';
 import { startCall } from '@/lib/calls';
@@ -53,7 +54,7 @@ export default function ChatScreen() {
   }
   const under = writing ? `${writing} is writing` : !chat ? '' : chat.kind === 'team' ? `${chat.people} people` : chat.online ? 'Online' : chat.last_seen ? `Last here ${ago(chat.last_seen)}` : chat.role;
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={edge.top + 44}>
+    <Lift style={{ flex: 1 }} offset={edge.top + 44}>{(lifted) => <>
       <Stack.Screen
         options={{
           headerTitle: () => <View><Txt weight={600} size={17} numberOfLines={1}>{chat?.name ?? ''}</Txt><Txt size={13} tone={writing ? 'good' : 'soft'}>{under}</Txt></View>,
@@ -67,7 +68,7 @@ export default function ChatScreen() {
           renderItem={({ item, index }) => <Bubble m={item} before={messages[index + 1]} team={chat?.kind === 'team'} tick={item.id <= read ? 'read' : item.id <= got ? 'got' : 'sent'} />}
         />
       )}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 10, paddingBottom: edge.bottom + 10, borderTopWidth: 1, borderColor: c.line, backgroundColor: c.card }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 10, paddingBottom: (lifted ? 0 : edge.bottom) + 10, borderTopWidth: 1, borderColor: c.line, backgroundColor: c.card }}>
         <IconButton icon="image-outline" label="Send a photo" onPress={() => void photo()} />
         <TextInput
           accessibilityLabel="Message" placeholder="Write a message" placeholderTextColor={c.soft} multiline maxLength={4000} value={text}
@@ -77,7 +78,7 @@ export default function ChatScreen() {
         />
         <IconButton icon="send" label="Send" color={c.onSun} back={c.sun} onPress={send} />
       </View>
-    </KeyboardAvoidingView>
+    </>}</Lift>
   );
 }
 

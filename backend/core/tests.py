@@ -1,3 +1,5 @@
+import io
+import json
 import re
 import uuid
 from unittest.mock import patch
@@ -8,6 +10,7 @@ from django.core.cache import cache
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient, APITestCase
 
+from . import talk
 from .live import make_ticket
 from .models import Call, Company, Invitation, Message, User
 
@@ -214,9 +217,24 @@ class Talk(APITestCase):
         self.assertEqual((call["state"], call["person"]), ("ringing", self.vi.pk))
         self.assertEqual(as_(self.owner).post("/api/calls/", {"chat": f"direct-{self.vi.pk}", "video": False}, format="json").status_code, 409)
         self.assertEqual(as_(self.owner).post(f"/api/calls/{call['id']}/answer/").status_code, 404)
-        self.assertEqual(as_(self.vi).post(f"/api/calls/{call['id']}/answer/").data["state"], "active")
+        # The caller prepares while it rings, the other one gets everything with the answer.
+        self.assertEqual(as_(self.cal).post(f"/api/calls/{call['id']}/setup/").status_code, 200)
+        self.assertEqual(as_(self.vi).post(f"/api/calls/{call['id']}/setup/").status_code, 404)
+        answered = as_(self.vi).post(f"/api/calls/{call['id']}/answer/").data
+        self.assertEqual((answered["state"], answered["setup"]["first"], answered["setup"]["video"]), ("active", False, True))
         self.assertTrue(as_(self.cal).post(f"/api/calls/{call['id']}/setup/").data["first"])
         self.assertEqual(as_(self.vi).post(f"/api/calls/{call['id']}/end/").data["state"], "ended")
+
+    @override_settings(TURN_KEY_ID="id", TURN_KEY_TOKEN="token")
+    def test_relay_servers(self):
+        relay = {"urls": ["turn:relay.example.com"], "username": "u", "credential": "c"}
+        with patch("core.talk.urllib.request.urlopen", return_value=io.BytesIO(json.dumps({"iceServers": [relay]}).encode())) as ask:
+            self.assertIn(relay, talk.ice_servers(self.cal))
+            self.assertIn(relay, talk.ice_servers(self.vi))
+            self.assertEqual(ask.call_count, 1)
+        cache.clear()
+        with patch("core.talk.urllib.request.urlopen", side_effect=OSError):
+            self.assertNotIn(relay, talk.ice_servers(self.cal))  # the call goes on without
 
     def test_group_call(self):
         call = as_(self.owner).post("/api/calls/", {"chat": "team", "video": False}, format="json").data

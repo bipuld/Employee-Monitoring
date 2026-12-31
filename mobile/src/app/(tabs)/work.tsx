@@ -14,9 +14,9 @@ export default function Work() {
   const manages = !!me()?.manages;
   return (
     <View style={{ flex: 1 }}>
-      <Top title="Desks" />
+      <Top title="Departments" />
       <Body>
-        <Pick label="Show" value={show} onChange={setShow} options={[{ value: 'desk', label: 'By desk' }, { value: 'sent', label: 'Sent by me' }, ...(manages ? [{ value: 'all' as const, label: 'Everyone' }] : [])]} />
+        <Pick label="Show" value={show} onChange={setShow} options={[{ value: 'desk', label: 'By department' }, { value: 'sent', label: 'Sent by me' }, ...(manages ? [{ value: 'all' as const, label: 'Everyone' }] : [])]} />
         {show === 'desk' ? <Desks /> : <Open key={show} scope={show} />}
       </Body>
     </View>
@@ -67,7 +67,7 @@ function Desk({ value, label }: { value: string; label: string }) {
   return (
     <>
       <Button kind="main" icon="send" title={`Send a task to ${label}`} onPress={() => router.push({ pathname: '/task/form', params: { desk: value } })} />
-      {error && !data ? <Trouble retry={() => void refetch()} /> : !data ? <Loading /> : !data.length ? <Empty icon="inbox-outline" title={inside ? 'This desk has nothing open' : 'You have nothing open with this desk'} /> : null}
+      {error && !data ? <Trouble retry={() => void refetch()} /> : !data ? <Loading /> : !data.length ? <Empty icon="inbox-outline" title={inside ? 'This department has nothing open' : 'You have nothing open with this department'} /> : null}
       {waiting.length > 0 && (
         <Section title="Waiting for someone">
           <View style={{ borderRadius: 26, backgroundColor: c.card, overflow: 'hidden' }}>
@@ -81,7 +81,7 @@ function Desk({ value, label }: { value: string; label: string }) {
         </Section>
       )}
       {taken.length > 0 && <Section title="Someone is on it"><TaskList tasks={taken} /></Section>}
-      {!inside && <Txt size={14} tone="soft">You see the tasks you sent. The desk sees all of its own.</Txt>}
+      {!inside && <Txt size={14} tone="soft">You see the tasks you sent. The department sees all of its own.</Txt>}
     </>
   );
 }

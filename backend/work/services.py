@@ -13,7 +13,7 @@ from core.models import MANAGERS, User
 from core.notify import notify
 from core.regions import zone
 
-from .models import Event, Step, Task
+from .models import Comment, Event, Step, Task
 
 RING_MINUTES = 10  # then it gives up
 TOO_OLD = timedelta(hours=1)  # after the server was off, nobody is woken by yesterday's alarm
@@ -36,6 +36,24 @@ def show(task, also=(), gone=False):
     tell_many((i, {"type": "task", "id": task.pk, "gone": gone}) for i in ids)
 
 
+def at_desk(task):
+    """Users who can take a desk task. While nobody works at the desk, the managers hear of it."""
+    people = User.objects.filter(company=task.company_id, is_active=True)
+    return list(people.filter(role=task.desk)) or list(people.filter(role__in=MANAGERS))
+
+
+def may_work(task, user):
+    """Once someone has a task, colleagues at the desk can read it but no longer change its progress."""
+    return user.manages or task.assignee_id in (None, user.pk) or task.created_by_id == user.pk
+
+
+def may_pass(task, user):
+    """The one who has the task, the desk it waits at, its maker and the managers can pass it on."""
+    if task.group or task.part_of_id or task.private or task.status not in Task.OPEN:
+        return False
+    return user.manages or user.pk in (task.created_by_id, task.assignee_id) or (not task.assignee_id and task.desk == user.role)
+
+
 def workers(task):
     """Users the alarm rings for: the assignee, else the desk, else the creator."""
     if task.group:
@@ -43,7 +61,7 @@ def workers(task):
     if task.assignee_id:
         return [task.assignee] if task.assignee.is_active else []
     if task.desk:
-        return list(User.objects.filter(company=task.company_id, role=task.desk, is_active=True))
+        return at_desk(task)
     return [task.created_by] if task.created_by and task.created_by.is_active else []
 
 
@@ -72,8 +90,7 @@ def give_out(task, me):
     if task.assignee_id and task.assignee_id != me.pk:
         notify([task.assignee], "task_new", name=me.name, title=task.title, task=task.pk, person=me.pk)
     elif task.desk and not task.assignee_id:
-        desk = User.objects.filter(company=task.company_id, role=task.desk, is_active=True).exclude(pk=me.pk)
-        notify(desk, "task_desk", name=me.name, title=task.title, task=task.pk, person=me.pk)
+        notify([u for u in at_desk(task) if u.pk != me.pk], "task_desk", name=me.name, title=task.title, task=task.pk, person=me.pk)
 
 
 def next_due(due, repeat, company, now=None):
@@ -146,7 +163,9 @@ def edit(task, data, me):
         data["everyone"] = False
     if data.get("everyone"):
         people = all_staff(task.company, task.created_by)
-    before = (task.assignee_id, task.desk, task.due_at, task.alarm_before)
+    before, had = (task.assignee_id, task.desk, task.due_at, task.alarm_before), task.assignee
+    if data.get("desk", task.desk) != task.desk:
+        data.setdefault("assignee", None)  # another desk: whoever is there takes it
     saw = [u.pk for u in audience(task)]
     if task.alarm == A.RINGING:
         silence(task)
@@ -155,7 +174,7 @@ def edit(task, data, me):
     if not task.group and not task.assignee_id and not task.desk:
         task.assignee = task.created_by or me
     if task.assignee_id != before[0]:
-        task.seen_at = task.started_at = None
+        start_over(task)
     if (task.due_at, task.alarm_before) != before[2:]:
         set_alarm(task)
     task.save()
@@ -174,6 +193,8 @@ def edit(task, data, me):
     if (task.assignee_id, task.desk) != before[:2]:
         log(task, me, "assigned", task.assignee.name if task.assignee else task.get_desk_display())
         give_out(task, me)
+        if had and had.pk != task.assignee_id:
+            tell_off(task, had, me)
     elif data:
         log(task, me, what)
         if task.assignee and task.assignee != me:
@@ -181,8 +202,57 @@ def edit(task, data, me):
     show(task, also=saw)
 
 
-def delete(task):
+def start_over(task):
+    """For someone new nothing has been opened or started yet."""
+    task.seen_at = task.started_at = None
+    if task.status in Task.OPEN:
+        task.status = S.TODO
+
+
+def tell_off(task, person, me=None):
+    """Tell someone that a task is no longer theirs."""
+    if person.is_active and (not me or person.pk != me.pk):
+        notify([person], "task_removed", title=task.title)
+
+
+def take(task, me):
+    task.assignee = me
+    task.save()
+    log(task, me, "taken")
+    if task.created_by and task.created_by.is_active and task.created_by_id != me.pk:
+        notify([task.created_by], "task_taken", name=me.name, title=task.title, task=task.pk, person=me.pk)
+    show(task)
+
+
+def pass_on(task, me, desk="", person=None, note=""):
+    """Send a task to another desk or person, or back to the desk it came from. Its maker keeps following it."""
+    saw, had = [u.pk for u in audience(task)], task.assignee
+    silence(task)
+    if person:
+        task.desk = task.desk if person.role == task.desk else ""
+    else:
+        task.desk = desk
+    task.assignee = person
+    start_over(task)
+    set_alarm(task)
+    task.save()
+    to = person.name if person else task.get_desk_display()
+    log(task, me, "passed", to)
+    if note:
+        Comment.objects.create(task=task, author=me, text=note)
+    give_out(task, me)
+    if had and had != person:
+        tell_off(task, had, me)
+    maker = task.created_by
+    if maker and maker.is_active and maker not in (me, person):
+        notify([maker], "task_passed", name=me.name, title=task.title, to=to, task=task.pk, person=me.pk)
+    show(task, also=saw)
+
+
+def delete(task, me=None):
     for one in (task, *task.parts.select_related("assignee")):
+        if one.assignee and one.status in Task.OPEN and not one.removed:
+            tell_off(one, one.assignee, me)
         silence(one)
         show(one, gone=True)
     task.delete()
@@ -202,8 +272,8 @@ def change_status(task, status, me):
     else:
         silence(task)
         task.done_at, task.done_by = (now, me) if status == S.DONE else (None, None)
-    if status == S.DOING and not task.assignee_id and (task.desk == me.role or not task.desk):
-        task.assignee = me  # whoever starts it has it
+    if status in (S.DOING, S.BLOCKED, S.DONE) and not task.assignee_id and (task.desk == me.role or not task.desk):
+        task.assignee = me  # whoever works on it has it
     task.save()
     log(task, me, status)
     if task.part_of_id:
@@ -356,6 +426,21 @@ def person_left(user):
     for part in Task.objects.filter(assignee=user, removed=False, part_of__status__in=Task.OPEN, status__in=Task.OPEN).select_related("part_of__company", "part_of__created_by", "assignee"):
         take_off(part)
         settle(part.part_of)
+    # Work from others goes back to the desk, else to the one who gave it, so nothing waits for someone who is gone.
+    single = Task.objects.open().filter(assignee=user, group=False, part_of=None, private=False).exclude(created_by=user)
+    for task in single.select_related("company", "created_by", "assignee"):
+        silence(task)
+        maker = task.created_by if task.created_by and task.created_by.is_active else None
+        if not task.desk and not maker and user.role not in MANAGERS:
+            task.desk = user.role
+        task.assignee = None if task.desk else maker or User.objects.filter(company=task.company_id, role=User.Role.OWNER, is_active=True).first()
+        start_over(task)
+        set_alarm(task)
+        task.save()
+        log(task, None, "assigned", task.assignee.name if task.assignee else task.get_desk_display())
+        told = [task.assignee] if task.assignee else at_desk(task)
+        notify(told, "task_back", name=user.name, title=task.title, task=task.pk)
+        show(task)
 
 
 def person_joined(user):

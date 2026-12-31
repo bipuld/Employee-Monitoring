@@ -2,16 +2,17 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { PRIORITY, Progress, REPEAT, STATUS, Tick, isLate, openTask } from '@/components/Task';
-import { Body, Button, Card, Empty, Field, Icon, IconButton, Loading, Pick, Section, Trouble, Txt, Who, type IconName } from '@/components/ui';
+import { DESK_ICON, PRIORITY, Progress, REPEAT, STATUS, Tick, isLate, openTask } from '@/components/Task';
+import { Body, Button, Card, Empty, Field, Icon, IconButton, Loading, Pick, Section, Select, Trouble, Txt, Who, type IconName } from '@/components/ui';
 import { ApiError, me } from '@/lib/api';
-import { setStatus, useDropTask, useTask, useTaskAction } from '@/lib/queries';
+import { setStatus, useDesks, useDropTask, usePassOn, usePeople, useTask, useTaskAction } from '@/lib/queries';
+import { toast } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 import { ago, clock, dueText } from '@/lib/time';
 import type { Part, Status, TaskDetail } from '@/lib/types';
 
 const TOLD: Record<string, string> = {
-  created: 'made the task', assigned: 'gave it to', taken: 'took the task', due: 'changed the time', edited: 'edited the task',
+  created: 'made the task', assigned: 'gave it to', taken: 'took the task', passed: 'passed it on to', due: 'changed the time', edited: 'edited the task',
   todo: 'put it back to do', doing: 'started', blocked: 'marked it blocked', done: 'finished it', cancelled: 'cancelled it', seen: 'opened it', removed: 'took off',
 };
 
@@ -65,19 +66,51 @@ function People({ task }: { task: TaskDetail }) {
   );
 }
 
+/** Send the task to another department or person, or hand it back. */
+function PassOn({ task, done }: { task: TaskDetail; done: () => void }) {
+  const [to, setTo] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const pass = usePassOn();
+  const desks = (useDesks().data ?? []).filter((d) => task.assignee || d.value !== task.desk);
+  const people = (usePeople().data ?? []).filter((p) => p.active && p.id !== task.assignee);
+  function send() {
+    const [kind, value] = (to ?? '').split(':');
+    pass.mutate({ id: task.id, note: note.trim(), ...(kind === 'desk' ? { desk: value } : { assignee: Number(value) }) }, {
+      onSuccess: (t) => { toast({ title: 'Passed on', body: task.title, tone: 'good' }); if (t) done(); else router.back(); },
+    });
+  }
+  return (
+    <Card>
+      <Select
+        label="Pass this task on to" value={to} onChange={setTo} find={desks.length + people.length > 8} empty="Choose a department or a person"
+        options={[
+          ...desks.map((d) => ({ value: `desk:${d.value}`, label: d.value === task.desk ? `Back to ${d.label}` : d.label, hint: 'Department', icon: DESK_ICON[d.value] })),
+          ...people.map((p) => ({ value: `person:${p.id}`, label: p.name, hint: p.role_name })),
+        ]}
+      />
+      <Field placeholder="What should they know? (optional)" value={note} onChangeText={setNote} maxLength={2000} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button title="Keep it" style={{ flex: 1 }} onPress={done} />
+        <Button kind="main" title="Pass on" style={{ flex: 1 }} busy={pass.isPending} disabled={!to} onPress={send} />
+      </View>
+    </Card>
+  );
+}
+
 function Inside({ task, refresh }: { task: TaskDetail; refresh: () => Promise<unknown> }) {
   const c = useColors();
   const user = me()!;
   const [step, setStep] = useState('');
   const [comment, setComment] = useState('');
   const [sure, setSure] = useState(false);
+  const [passing, setPassing] = useState(false);
   const [history, setHistory] = useState(false);
   const act = useTaskAction();
   const drop = useDropTask();
   const over = task.status === 'done' || task.status === 'cancelled';
   const part = !!task.part_of;
-  const mine = !part || (task.assignee === user.id && !task.removed);
-  const maySteps = task.group ? task.may_edit : !part;
+  const mine = part ? task.assignee === user.id && !task.removed : task.may_work;
+  const maySteps = task.group ? task.may_edit : !part && task.may_work;
   const mayTake = !!task.desk && !task.assignee && (task.desk === user.role || user.manages) && !over;
   const addStep = () => step.trim() && act.mutate({ id: task.id, path: 'steps', body: { text: step.trim() } }, { onSuccess: () => setStep('') });
   const send = () => comment.trim() && act.mutate({ id: task.id, path: 'comments', body: { text: comment.trim() } }, { onSuccess: () => setComment('') });
@@ -94,15 +127,17 @@ function Inside({ task, refresh }: { task: TaskDetail; refresh: () => Promise<un
       {part && (user.manages || task.created_by === user.id) && <Button icon="account-multiple-outline" title="See the whole group" onPress={() => openTask(task.part_of!)} />}
       {task.removed && <Txt tone="soft">{task.assignee === user.id ? 'You were taken off this task.' : `${task.assignee_name} was taken off this task.`}</Txt>}
       {part && !mine && !task.removed && <Txt tone="soft">{`This is the part of ${task.assignee_name}, ${STATUS[task.status].toLowerCase()}. Everyone finishes their own part.`}</Txt>}
+      {!part && !mine && <Txt tone="soft">{`${task.assignee_name} has this task. You can follow it and write a comment.`}</Txt>}
       {task.group && <People task={task} />}
       {!task.group && mine && !(part && task.status === 'cancelled') && (task.status !== 'cancelled' || task.may_edit) && <Pick<Status> label="Status" value={task.status} onChange={(v) => { if (v !== task.status) void setStatus(task, v); }} options={(['todo', 'doing', 'blocked', 'done'] as const).map((value) => ({ value, label: STATUS[value] }))} />}
       {task.status === 'cancelled' && <Txt tone="soft">{`This task was cancelled.${task.may_edit && !task.group ? ' Choose a status to bring it back.' : ''}`}</Txt>}
       {task.status === 'cancelled' && task.group && task.may_edit && <Button icon="restore" title="Bring it back" onPress={() => void setStatus(task, 'todo')} />}
+      {task.may_pass && (passing ? <PassOn task={task} done={() => setPassing(false)} /> : <Button icon="share-outline" title="Pass on" onPress={() => setPassing(true)} />)}
       <Card>
         <Fact icon="calendar-clock" label="Due" bad={isLate(task)}>{task.due_at ? `${isLate(task) ? 'Late, ' : ''}${dueText(task.due_at)}` : 'No date'}</Fact>
         <Fact icon="alarm" label="Alarm">{task.alarm === 'ringing' ? 'Ringing now' : task.alarm === 'set' && task.alarm_at ? dueText(task.alarm_at) : 'Off'}</Fact>
         {task.repeat !== 'none' && <Fact icon="repeat" label="Repeat">{REPEAT[task.repeat]}</Fact>}
-        {!!task.desk && <Fact icon="inbox-outline" label="Desk">{task.desk_name}</Fact>}
+        {!!task.desk && <Fact icon="inbox-outline" label="Department">{task.desk_name}</Fact>}
         {task.group ? <Fact icon="account-multiple-outline" label="For">{task.everyone ? `All staff, ${task.parts_all}` : `${task.parts_all} people`}</Fact> : <Fact icon="account-outline" label="Does it">{task.assignee ? (task.assignee === user.id ? 'You' : task.assignee_name) : 'Nobody has taken it yet'}</Fact>}
         {!task.group && !!task.assignee && task.assignee !== task.created_by && task.assignee !== user.id && <Fact icon="eye-outline" label="Opened">{task.seen_at ? moment(task.seen_at) : 'Not yet'}</Fact>}
         <Fact icon="account-edit-outline" label="Made by">{task.created_by === user.id ? 'You' : task.created_by_name || 'Someone who left'}</Fact>

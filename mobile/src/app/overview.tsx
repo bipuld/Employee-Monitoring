@@ -51,7 +51,7 @@ export default function Overview() {
       <DayInShort />
       {groups.length > 0 && <Section title="Group tasks"><TaskList tasks={groups} /></Section>}
       {data.attention.length > 0 && <Section title="Needs a look"><TaskList tasks={data.attention} /></Section>}
-      <Section title="Open at each desk">
+      <Section title="Open at each department">
         <Card>
           {data.desks.map((d) => (
             <View key={d.value} accessible accessibilityLabel={`${d.label}: ${d.open} open, ${d.late} late`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

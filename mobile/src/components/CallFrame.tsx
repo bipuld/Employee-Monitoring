@@ -9,7 +9,7 @@ import { hangUp, moved, newTicket } from '@/lib/calls';
 import { API_URL } from '@/lib/config';
 import { toast } from '@/lib/store';
 
-export interface FrameProps { call: string; video: boolean; start: object | null }
+export interface FrameProps { call: string; video: boolean; start: object | null; warm: boolean }
 /** Escape JSON for injection into a script. */
 const script = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const safe = () => API_URL.replace(/^http:/, 'https:');
@@ -19,14 +19,14 @@ const safe = () => API_URL.replace(/^http:/, 'https:');
  * fetches it and talks to the server for it: phones give a page the microphone only at a secure address,
  * so this also lets calls work with a server on the same Wi-Fi.
  */
-export function CallFrame({ call, video, start }: FrameProps) {
+export function CallFrame({ call, video, start, warm }: FrameProps) {
   useAwake('CallFrame'); // a phone that falls asleep would switch the camera off
   const view = useRef<WebView<object>>(null);
   const socket = useRef<WebSocket | null>(null);
   const [allowed, setAllowed] = useState(false);
   const [html, setHtml] = useState('');
   const [ready, setReady] = useState(false);
-  const wanted = !!start;
+  const wanted = !!start || warm; // the caller is asked for the microphone while it rings, not after
   const run = (code: string) => view.current?.injectJavaScript(`${code};true;`);
 
   useEffect(() => {
@@ -55,6 +55,10 @@ export function CallFrame({ call, video, start }: FrameProps) {
     })();
   }, [wanted, video]);
   useEffect(() => {
+    // Only the camera: opening the microphone would change how the ringing tone sounds.
+    if (ready && allowed && warm && video) run('smsWarm({ video: true })');
+  }, [ready, allowed, warm, video]);
+  useEffect(() => {
     if (ready && allowed && start) run(`smsStart(${script(start)})`);
   }, [ready, allowed, start]);
 
@@ -79,6 +83,11 @@ export function CallFrame({ call, video, start }: FrameProps) {
         if (m.call === 'ticket') newTicket(call).then((ticket) => run(`smsTicket(${script(ticket)})`)).catch(() => run('smsLost()'));
         if (m.call === 'end') void hangUp();
         if (m.call === 'moved') moved();
+        if (m.call === 'blocked') {
+          const ws = socket.current;
+          socket.current = null;
+          ws?.close();
+        }
       }}
     />
   );

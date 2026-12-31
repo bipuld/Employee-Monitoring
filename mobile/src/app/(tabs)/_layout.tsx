@@ -11,7 +11,7 @@ import { Icon, Txt, type IconName } from '@/components/ui';
 const TABS: { name: string; title: string; icon: IconName; on: IconName }[] = [
   { name: 'today', title: 'Today', icon: 'white-balance-sunny', on: 'white-balance-sunny' },
   { name: 'week', title: 'Week', icon: 'calendar-week-outline', on: 'calendar-week' },
-  { name: 'work', title: 'Desks', icon: 'inbox-multiple-outline', on: 'inbox-multiple' },
+  { name: 'work', title: 'Departments', icon: 'inbox-multiple-outline', on: 'inbox-multiple' },
   { name: 'messages', title: 'Messages', icon: 'message-text-outline', on: 'message-text' },
 ];
 

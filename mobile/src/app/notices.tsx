@@ -12,7 +12,7 @@ import type { Notice } from '@/lib/types';
 const ICON: Record<string, IconName> = {
   task_new: 'clipboard-plus-outline', task_desk: 'inbox-arrow-down-outline', task_changed: 'pencil-outline', task_done: 'check-circle-outline', task_comment: 'message-outline',
   task_alarm: 'alarm', task_late: 'clock-alert-outline', missed_call: 'phone-missed', joined: 'account-plus-outline',
-  task_blocked: 'alert-octagon-outline', task_all: 'account-multiple-check-outline', task_removed: 'account-minus-outline', mail_new: 'email-outline', event_new: 'calendar-plus', event_soon: 'calendar-star',
+  task_blocked: 'alert-octagon-outline', task_all: 'account-multiple-check-outline', task_removed: 'account-minus-outline', task_taken: 'hand-back-right-outline', task_passed: 'share-outline', task_back: 'undo-variant', mail_new: 'email-outline', event_new: 'calendar-plus', event_soon: 'calendar-star',
 };
 export default function Notices() {
   const c = useColors();

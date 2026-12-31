@@ -39,7 +39,7 @@ export function CallLayer() {
     <dialog ref={box} onCancel={(e) => e.preventDefault()} className={`call ${talking ? (small ? 'call-small' : call.group ? 'call-on call-wide' : 'call-on') : 'call-ring'}`} aria-label={title}>
       {/* Loaded while it still rings, so the two are connected sooner after answering. */}
       <div className={talking ? 'call-frame' : 'call-frame call-frame-off'}>
-        <Frame key={call.id} id={call.id} start={start} />
+        <Frame key={call.id} id={call.id} start={start} warm={mine && !call.group} video={call.video} />
       </div>
       {talking ? (
         <button type="button" className="call-size" aria-label={small ? 'Make the call larger' : 'Make the call smaller'} onClick={() => useCall.setState({ small: !small })}>
@@ -70,9 +70,13 @@ export function CallLayer() {
 }
 
 /** Iframe with the call page, shared with the phone app. */
-function Frame({ id, start }: { id: string; start: object | null }) {
+function Frame({ id, start, warm, video }: { id: string; start: object | null; warm: boolean; video: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(false)
+  // The caller's camera and microphone open while it rings.
+  useEffect(() => {
+    if (ready && warm) frame.current?.contentWindow?.postMessage({ smsWarm: { audio: true, video } }, location.origin)
+  }, [ready, warm, video])
   useEffect(() => {
     if (ready && start) frame.current?.contentWindow?.postMessage({ smsCall: start }, location.origin)
   }, [ready, start])

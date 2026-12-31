@@ -19,7 +19,7 @@ function Door({ title, lead, children, logo }: { title: string; lead?: ReactNode
       <section className="door-art" aria-hidden>
         <Scene now={now.getHours() * 60 + now.getMinutes()} />
         <p className="door-word">Staff<br />Management<br />System</p>
-        <p className="door-line">Tasks, desks, messages, mail and the Nepali calendar, for one company or many.</p>
+        <p className="door-line">Tasks, departments, messages, mail and the Nepali calendar, for one company or many.</p>
       </section>
       <main className="door-form">
         <div className="door-in">

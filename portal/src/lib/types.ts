@@ -48,6 +48,8 @@ export interface Task {
   steps_done: number
   comments_all: number
   may_edit: boolean
+  may_work: boolean
+  may_pass: boolean
   /** Group task with one part per member. */
   group: boolean
   everyone: boolean
@@ -94,7 +96,7 @@ export interface TaskInput {
 /** Unsaved task suggestion from the assistant. */
 export interface Draft { title: string; notes: string; steps: string[]; priority: number; due_at: string | null; alarm_before: number | null; people: number[]; everyone: boolean; desk: string }
 
-export interface MailState { domain: string; provider: string; address: string; connected: boolean; broken: boolean; checked_at: string | null }
+export interface MailState { domain: string; provider: string; google: boolean; address: string; connected: boolean; broken: boolean; checked_at: string | null }
 export interface MailPerson { name: string; address: string }
 export interface MailHead { uid: number; from: MailPerson; to: MailPerson[]; subject: string; date: string | null; seen: boolean; star: boolean; files: boolean }
 export interface MailPage { messages: MailHead[]; more: number | null }
@@ -233,6 +235,7 @@ export interface Call {
   answered_by_name: string
   created_at: string
   seconds: number
+  setup?: CallSetup // for the one who answers
 }
 export interface CallSetup { ticket: string; ice: object[]; video: boolean; first: boolean; me: object; group: boolean }
 

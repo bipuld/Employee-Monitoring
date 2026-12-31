@@ -32,6 +32,7 @@ export function Tick({ task }: { task: Task }) {
     <button
       type="button"
       className={`tick tick-${task.status}`}
+      disabled={task.may_work === false}
       aria-label={done ? `Reopen: ${task.title}` : `Mark as done: ${task.title}`}
       onClick={(e) => {
         e.stopPropagation()

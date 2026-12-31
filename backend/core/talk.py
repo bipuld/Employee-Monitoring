@@ -2,8 +2,11 @@
 import base64
 import hashlib
 import hmac
+import json
+import logging
 import re
 import time as clock
+import urllib.request
 from datetime import timedelta
 from pathlib import Path
 
@@ -33,6 +36,7 @@ from .notify import notify, push
 from .people import card
 from .views import IsMember
 
+log = logging.getLogger(__name__)
 RING_SECONDS = 45
 GROUP_LIMIT = 8  # everyone sends to everyone, so more would be too much for a phone
 
@@ -497,6 +501,8 @@ class CallActionView(APIView):
             call.state, call.answered_by, call.answered_at = Call.State.ACTIVE, me, timezone.now()
             call.save(update_fields=["state", "answered_by", "answered_at"])
             announce_call(call)
+            # With everything to connect, which saves the one who answers another request.
+            return Response({**call_data(call, me), "setup": setup_data(call, me)})
         elif action == "decline":
             if ringing and called == {me.pk}:
                 finish(call, Call.State.DECLINED)
@@ -507,6 +513,29 @@ class CallActionView(APIView):
         return Response(call_data(call, me))
 
 
+def cloudflare_servers():
+    """Relay servers of Cloudflare, with a password for a day. Kept for an hour, so a call does not wait for it."""
+    if not (settings.TURN_KEY_ID and settings.TURN_KEY_TOKEN):
+        return []
+    found = cache.get("turn-servers")
+    if found is None:
+        ask = urllib.request.Request(
+            f"https://rtc.live.cloudflare.com/v1/turn/keys/{settings.TURN_KEY_ID}/credentials/generate-ice-servers",
+            json.dumps({"ttl": 86400}).encode(),
+            {"Authorization": f"Bearer {settings.TURN_KEY_TOKEN}", "Content-Type": "application/json", "User-Agent": "staff-management"},
+        )
+        try:
+            with urllib.request.urlopen(ask, timeout=4) as answer:
+                found = json.load(answer)["iceServers"]
+            found = found if isinstance(found, list) else [found]
+            cache.set("turn-servers", found, 3600)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            log.warning("No relay servers from Cloudflare: %s", e)
+            cache.set("turn-servers", [], 60)  # the call goes on without, and does not wait every time
+            found = []
+    return found
+
+
 def ice_servers(user):
     """ICE servers. TURN relays the call when no direct connection is possible."""
     servers = [{"urls": settings.STUN_URL}] if settings.STUN_URL else []
@@ -514,23 +543,29 @@ def ice_servers(user):
         name = f"{int(clock.time()) + 4 * 3600}:{user.pk}"  # a password that expires by itself
         password = base64.b64encode(hmac.new(settings.TURN_SECRET.encode(), name.encode(), hashlib.sha1).digest()).decode()
         servers.append({"urls": [u.strip() for u in settings.TURN_URL.split(",")], "username": name, "credential": password})
-    return servers
+    return servers + cloudflare_servers()
+
+
+def setup_data(call, user):
+    return {
+        "ticket": make_ticket(user), "ice": ice_servers(user), "video": call.video,
+        "first": call.caller_id == user.pk, "me": card(user), "group": call.room.kind == Room.Kind.TEAM,
+    }
 
 
 class CallSetupView(APIView):
-    """Connection details for the call page."""
+    """Connection details for the call page. The caller may ask while it still rings, to be ready sooner."""
 
     permission_classes = [IsMember]
 
     @extend_schema(request=None, responses=OpenApiTypes.OBJECT)
     def post(self, request, call):
         call = get_object_or_404(
-            Call.objects.filter(in_call(request.user)).distinct(), pk=call, state=Call.State.ACTIVE
+            Call.objects.select_related("room").filter(
+                in_call(request.user) & Q(state=Call.State.ACTIVE) | Q(caller=request.user, state=Call.State.RINGING)
+            ).distinct(), pk=call,
         )
-        return Response(
-            {"ticket": make_ticket(request.user), "ice": ice_servers(request.user), "video": call.video,
-             "first": call.caller_id == request.user.pk, "me": card(request.user), "group": call.room.kind == Room.Kind.TEAM}
-        )
+        return Response(setup_data(call, request.user))
 
 
 @xframe_options_exempt

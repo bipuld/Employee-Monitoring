@@ -27,13 +27,13 @@ export function Desks() {
     <div className="page">
       <header className="page-head">
         <div>
-          <h1>Desks</h1>
-          <p className="lead">Send work to a desk instead of a person. Whoever is free takes it.</p>
+          <h1>Departments</h1>
+          <p className="lead">Send work to a department instead of a person. Whoever is free takes it.</p>
         </div>
       </header>
       {!desks || !now ? <Loading /> : (
         <>
-          <nav className="desks" aria-label="Desks">
+          <nav className="desks" aria-label="Departments">
             {desks.map((d) => {
               const Icon = DESK_ICON[d.value] ?? UsersRound
               return (
@@ -71,7 +71,7 @@ function Desk({ value, label }: { value: string; label: string }) {
         <Button kind="main" icon={Plus} onClick={() => newTask({ desk: value })}>Send a task here</Button>
       </header>
       {!data ? <Loading /> : !data.length ? (
-        <Empty icon={PackageOpen} title={inside ? 'This desk has nothing open' : 'You have nothing open with this desk'} />
+        <Empty icon={PackageOpen} title={inside ? 'This department has nothing open' : 'You have nothing open with this department'} />
       ) : (
         <>
           {waiting.length > 0 && (
@@ -88,7 +88,7 @@ function Desk({ value, label }: { value: string; label: string }) {
           {taken.length > 0 && <div className="list"><h3>Someone is on it</h3>{taken.map((t) => <TaskRow key={t.id} task={t} />)}</div>}
         </>
       )}
-      {!inside && <p className="field-hint">You see the tasks you sent. The desk sees all of its own.</p>}
+      {!inside && <p className="field-hint">You see the tasks you sent. The department sees all of its own.</p>}
     </section>
   )
 }

@@ -266,6 +266,9 @@ MAX_VIDEO_MB = int(os.environ.get("MAX_VIDEO_MB", "50"))
 STUN_URL = os.environ.get("STUN_URL", "stun:stun.l.google.com:19302")
 TURN_URL = os.environ.get("TURN_URL", "")
 TURN_SECRET = os.environ.get("TURN_SECRET", "")
+# Or the relay of Cloudflare: no server of your own to run, only a key.
+TURN_KEY_ID = os.environ.get("TURN_KEY_ID", "").strip()
+TURN_KEY_TOKEN = os.environ.get("TURN_KEY_TOKEN", "").strip()
 
 # Optional: password reset codes by text message (sparrowsms.com). Without it codes
 # only go out by email.
@@ -290,6 +293,9 @@ AI_MODEL = os.environ.get("AI_MODEL", "").strip() or "claude-opus-5-6"
 AI_ENABLED = env_bool("AI_ENABLED")
 # Encrypts stored mailbox passwords. Derived from SECRET_KEY if empty. Changing it invalidates saved mailboxes.
 MAILBOX_KEY = os.environ.get("MAILBOX_KEY", "")
+# Staff open their Google mailbox by signing in, see inbox/google.py and docs/DEPLOY.md. Without these they need an app password.
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
 TWILIO_SID = os.environ.get("TWILIO_SID", "")
 TWILIO_TOKEN = os.environ.get("TWILIO_TOKEN", "")
 TWILIO_FROM = os.environ.get("TWILIO_FROM", "")

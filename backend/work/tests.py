@@ -95,6 +95,92 @@ class Desks(Base):
         self.assertNotIn(t, self.ids(self.desk2))
         self.assertIn(t, self.ids(self.desk2, scope="desk"))
 
+    def told(self, user, kind):
+        return Notification.objects.filter(user=user, kind=kind).count()
+
+    def act(self, user, task, path, **body):
+        return self.as_(user).post(f"/api/tasks/{task}/{path}/", body, format="json")
+
+    def test_a_task_goes_from_desk_to_desk_and_its_maker_follows(self):
+        t = self.make(self.call, desk="reservation", title="Refund")["id"]
+        self.act(self.desk, t, "take")
+        self.assertEqual(self.told(self.call, "task_taken"), 1)
+        self.act(self.desk, t, "status", status="doing")
+        r = self.act(self.desk, t, "pass", desk="it_manager", note="The system refuses it")
+        self.assertEqual(r.status_code, 204)  # no longer theirs to see
+        self.assertEqual((self.told(self.it, "task_desk"), self.told(self.call, "task_passed")), (1, 1))
+        now = self.as_(self.call).get(f"/api/tasks/{t}/").data
+        self.assertEqual((now["desk"], now["assignee"], now["status"], now["started_at"]), ("it_manager", None, "todo", None))
+        self.assertEqual(now["comments"][0]["text"], "The system refuses it")
+        self.assertIn("passed", [e["what"] for e in now["events"]])
+        self.assertEqual(self.act(self.it, t, "take").data["assignee"], self.it.pk)
+        self.act(self.it, t, "status", status="done")
+        self.assertEqual(self.told(self.call, "task_done"), 1)
+
+    def test_handed_back_and_passed_to_a_person(self):
+        t = self.make(self.owner, desk="reservation")["id"]
+        self.act(self.desk, t, "take")
+        self.assertIsNone(self.act(self.desk, t, "pass", desk="reservation").data["assignee"])
+        self.assertEqual(self.told(self.desk2, "task_desk"), 2)
+        self.assertEqual(self.act(self.desk, t, "pass", desk="reservation").status_code, 400)
+        self.assertEqual(self.act(self.desk, t, "pass", assignee=self.call.pk).status_code, 204)
+        self.assertIn(t, self.ids(self.call))
+        self.assertEqual(self.as_(self.desk2).get(f"/api/tasks/{t}/").status_code, 404)
+
+    def test_who_may_not_pass_on(self):
+        t = self.make(self.owner, desk="reservation")["id"]
+        self.act(self.desk, t, "take")
+        self.assertEqual(self.act(self.desk2, t, "pass", desk="call").status_code, 403)
+        self.assertEqual(self.act(self.call, t, "pass", desk="call").status_code, 404)
+        self.assertEqual(self.act(self.desk, t, "pass", assignee=self.stranger.pk).status_code, 400)
+        self.assertEqual(self.act(self.desk, t, "pass").status_code, 400)
+        self.assertEqual(self.act(self.desk, t, "pass", desk="owner").status_code, 400)
+        self.act(self.desk, t, "status", status="done")
+        self.assertEqual(self.act(self.desk, t, "pass", desk="call").status_code, 403)
+        mine = self.make(self.call, private=True)["id"]
+        self.assertEqual(self.act(self.call, mine, "pass", desk="reservation").status_code, 403)
+
+    def test_a_colleague_does_not_finish_what_someone_else_took(self):
+        t = self.make(self.owner, desk="reservation", steps=["One"])
+        step = t["steps"][0]["id"] if "steps" in t else None
+        self.act(self.desk, t["id"], "take")
+        seen = self.as_(self.desk2).get(f"/api/tasks/{t['id']}/").data
+        self.assertEqual((seen["may_work"], seen["may_pass"]), (False, False))
+        self.assertEqual(self.act(self.desk2, t["id"], "status", status="done").status_code, 403)
+        self.assertEqual(self.as_(self.desk2).patch(f"/api/tasks/{t['id']}/steps/{step}/", {"done": True}, format="json").status_code, 403)
+        self.assertEqual(self.act(self.desk2, t["id"], "comments", text="I can help").status_code, 201)
+
+    def test_finished_work_cannot_be_taken(self):
+        t = self.make(self.owner, desk="reservation")["id"]
+        self.act(self.owner, t, "status", status="done")
+        self.assertEqual(self.act(self.desk, t, "take").status_code, 400)
+
+    def test_a_desk_without_people_reaches_the_managers(self):
+        self.make(self.desk, desk="video")
+        self.assertEqual((self.told(self.owner, "task_desk"), self.told(self.it, "task_desk")), (1, 1))
+
+    def test_a_question_reaches_the_desk_before_anyone_took_it(self):
+        t = self.make(self.call, desk="reservation")["id"]
+        self.act(self.call, t, "comments", text="It is urgent")
+        self.assertEqual((self.told(self.desk, "task_comment"), self.told(self.desk2, "task_comment")), (1, 1))
+
+    def test_work_of_someone_who_left_does_not_get_lost(self):
+        at_desk = self.make(self.owner, desk="reservation")["id"]
+        self.act(self.desk, at_desk, "take")
+        direct = self.make(self.call, assignee=self.desk.pk)["id"]
+        self.desk.is_active = False
+        self.desk.save()
+        self.assertIn(at_desk, self.ids(self.desk2))
+        self.assertIn(direct, self.ids(self.call))
+        self.assertEqual((self.told(self.desk2, "task_back"), self.told(self.call, "task_back")), (1, 1))
+
+    def test_another_desk_or_person_starts_anew(self):
+        t = self.make(self.owner, assignee=self.desk.pk)["id"]
+        self.act(self.desk, t, "status", status="doing")
+        r = self.as_(self.owner).patch(f"/api/tasks/{t}/", {"desk": "call"}, format="json").data
+        self.assertEqual((r["assignee"], r["status"]), (None, "todo"))
+        self.assertEqual(self.told(self.desk, "task_removed"), 1)
+
     def test_the_owner_is_no_desk(self):
         self.assertEqual(self.as_(self.call).post("/api/tasks/", {"title": "x", "desk": "owner"}, format="json").status_code, 400)
 
