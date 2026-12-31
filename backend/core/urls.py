@@ -17,7 +17,6 @@ urlpatterns = [
     path("auth/forgot/", views.ForgotView.as_view()),
     path("auth/reset/code/", views.CheckCodeView.as_view()),
     path("auth/reset/", views.ResetView.as_view()),
-    path("auth/authenticator/", views.AuthenticatorView.as_view()),
     path("auth/change-password/", views.ChangePasswordView.as_view()),
     path("invitations/", invites.InvitationsView.as_view()),
     path("invitations/<int:pk>/", invites.InvitationView.as_view()),

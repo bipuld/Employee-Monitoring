@@ -77,7 +77,6 @@ export function Settings() {
       {user.role === 'owner' && <CompanyBox />}
       {user.role === 'owner' && <AiBox />}
       <PasswordBox />
-      <AppBox />
     </div>
   )
 }
@@ -274,35 +273,6 @@ function PasswordBox() {
         {go.isError && !fieldOf(go.error, 'old') && !fieldOf(go.error, 'password') && <p className="field-error" role="alert">{problem(go.error)}</p>}
         <footer><Button type="submit" busy={go.isPending}>Change password</Button></footer>
       </form>
-    </section>
-  )
-}
-
-/** Authenticator setup for resetting a password without email. */
-function AppBox() {
-  const { data, refetch } = useQuery({ queryKey: ['authenticator'], queryFn: () => api<{ on: boolean }>('/api/auth/authenticator/') })
-  const start = useMutation({ mutationFn: (v: Record<string, string>) => post<{ secret: string; qr: string }>('/api/auth/authenticator/', v) })
-  const prove = useMutation({ mutationFn: (v: Record<string, string>) => api('/api/auth/authenticator/', { method: 'PUT', body: v }), onSuccess: () => { start.reset(); void refetch(); saved('The app is linked') } })
-  const off = useMutation({ mutationFn: (v: Record<string, string>) => api('/api/auth/authenticator/', { method: 'DELETE', body: v }), onSuccess: () => void refetch() })
-  if (!data) return null
-  const now = data.on ? off : start
-  return (
-    <section className="box">
-      <h2>Authenticator app</h2>
-      <p className="lead">{data.on ? 'Linked. Its codes let you in when you forget your password.' : 'Link an app such as Google Authenticator. Its codes let you in when you forget your password.'}</p>
-      {start.data && !data.on ? (
-        <form className="form" onSubmit={(e) => prove.mutate(values(e))}>
-          <img src={start.data.qr} alt="QR code for the authenticator app" width={180} height={180} className="qr" />
-          <p className="field-hint">Or type this key into the app: <code>{start.data.secret}</code></p>
-          <TextField label="Code from the app" name="code" inputMode="numeric" autoComplete="one-time-code" required error={fieldOf(prove.error, 'code')} />
-          <footer><Button kind="main" type="submit" busy={prove.isPending}>Link the app</Button></footer>
-        </form>
-      ) : (
-        <form className="form" onSubmit={(e) => now.mutate(values(e))}>
-          <TextField label="Your password" name="password" type="password" autoComplete="current-password" required error={fieldOf(now.error, 'password')} />
-          <footer><Button type="submit" busy={now.isPending}>{data.on ? 'Unlink the app' : 'Link an app'}</Button></footer>
-        </form>
-      )}
     </section>
   )
 }

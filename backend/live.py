@@ -13,6 +13,7 @@ The link stays in backend/.env.live on this computer. Git ignores it.
 """
 import getpass
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -26,9 +27,20 @@ CAREFUL = {"flush", "migrate", "loaddata"}
 MOST_ROWS = 200
 
 
+def one_link(text):
+    """The first link in the text. Nothing shows while pasting, so people often paste twice."""
+    found = re.search(r"postgres(?:ql)?://.+?(?=postgres(?:ql)?://|['\"\s]|$)", text)
+    return found.group() if found else ""
+
+
+def without_password(problem):
+    """Database errors can repeat the link."""
+    return re.sub(r"://[^@\s]*@", "://***@", str(problem)).strip()
+
+
 def setup():
     print("Paste the link from Neon (postgresql://...). Nothing appears while you paste. Then press Enter.")
-    link = getpass.getpass("Link: ").strip().removeprefix("psql ").strip().strip("'\"")
+    link = one_link(getpass.getpass("Link: "))
     try:
         parts = urlsplit(link)
         good = parts.scheme in ("postgres", "postgresql") and parts.hostname and parts.path.strip("/")
@@ -48,7 +60,8 @@ def connect():
         name, sep, value = line.partition("=")
         if sep and not name.lstrip().startswith("#"):
             os.environ[name.strip()] = value.strip().strip("\"'")
-    parts = urlsplit(os.environ.get("DATABASE_URL", ""))
+    os.environ["DATABASE_URL"] = one_link(os.environ.get("DATABASE_URL", ""))
+    parts = urlsplit(os.environ["DATABASE_URL"])
     if parts.scheme not in ("postgres", "postgresql"):
         sys.exit("There is no database link in .env.live. Run: python live.py setup")
     os.environ["DEBUG"] = "0"
@@ -104,7 +117,7 @@ def query(args, name):
         try:
             run_sql(sql, write)
         except Error as problem:
-            sys.exit(f"Error: {problem}".strip())
+            sys.exit(f"Error: {without_password(problem)}")
         return
     if write:
         sys.exit('Write the change itself too: python live.py query --write "UPDATE ..."')
@@ -121,7 +134,7 @@ def query(args, name):
             try:
                 run_sql(sql)
             except Error as problem:
-                print(f"Error: {problem}".strip())
+                print(f"Error: {without_password(problem)}")
 
 
 def main():

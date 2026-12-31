@@ -267,8 +267,8 @@ STUN_URL = os.environ.get("STUN_URL", "stun:stun.l.google.com:19302")
 TURN_URL = os.environ.get("TURN_URL", "")
 TURN_SECRET = os.environ.get("TURN_SECRET", "")
 
-# Optional: password reset codes by text message (sparrowsms.com). Without it the office
-# can hand out a code, and everyone can use an authenticator app.
+# Optional: password reset codes by text message (sparrowsms.com). Without it codes
+# only go out by email.
 SPARROW_SMS_TOKEN = os.environ.get("SPARROW_SMS_TOKEN", "")
 # Public base URL, used for images in emails. Set automatically on Render.
 PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL", "")).rstrip("/")

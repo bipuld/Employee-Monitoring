@@ -339,7 +339,6 @@ details summary { cursor: pointer; color: var(--soft); font-weight: 550; padding
 .me { display: flex; gap: 18px; align-items: center; }
 .me p { color: var(--soft); margin-bottom: 8px; }
 .colour { width: 58px; height: 38px; border: 1px solid var(--line); border-radius: 12px; background: none; padding: 4px; cursor: pointer; }
-.qr { border-radius: 12px; background: #fff; }
 code { font-size: 14px; overflow-wrap: anywhere; }
 
 /* Sheets */

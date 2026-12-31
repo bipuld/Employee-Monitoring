@@ -111,10 +111,6 @@ class User(AbstractUser):
     role = models.CharField(max_length=12, choices=Role, default=Role.STAFF)
     language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
     last_seen = models.DateTimeField(null=True, editable=False)
-    # TOTP secret, allows a password reset without email.
-    totp_secret = models.CharField(max_length=32, blank=True, editable=False)
-    totp_on = models.BooleanField("authenticator app", default=False)
-    totp_last = models.BigIntegerField(default=0, editable=False)  # a code works once
     # Notification groups delivered silently, see core/notify.py.
     muted = models.JSONField(default=list, blank=True)
     about = models.CharField(max_length=160, blank=True)

@@ -1,13 +1,10 @@
-"""Password guessing protection, and three ways back in after a forgotten password:
-a code by email, by SMS, or from an authenticator app."""
+"""Password guessing protection, and the way back in after a forgotten password:
+a code by email, or by SMS for people without a confirmed email."""
 import base64
 import hashlib
 import hmac
 import logging
 import math
-import secrets
-import struct
-import time
 import urllib.parse
 import urllib.request
 from datetime import timedelta
@@ -164,7 +161,7 @@ def new_code(user):
 
 
 def use_code(user, code):
-    """Return the user if the code is their latest one or a valid authenticator code."""
+    """Return the user if the code is their latest one."""
     if user is None:
         return None
     with transaction.atomic():
@@ -181,49 +178,7 @@ def use_code(user, code):
             entry.save(update_fields=["tries"])
             if codes.matches(code, user.pk, entry.code_hash):
                 return entry.user
-    if not user.is_active or not user.totp_on:
-        return None
-    # Strict daily limit, since a code alone is enough to reset the password.
-    key = f"totp-tries:{user.pk}"
-    cache.add(key, 0, 24 * 3600)
-    try:
-        tries = cache.incr(key)
-    except ValueError:
-        return None  # expired in between: try again
-    if tries > TOTP_TRIES_PER_DAY or not check_totp(user, code):
-        return None
-    cache.delete(key)
-    return user
-
-
-# --- Authenticator app (RFC 6238: SHA-1, 6 digits, 30 seconds, as every such app expects) ---
-
-TOTP_TRIES_PER_DAY = 10
-
-
-def new_totp_secret():
-    return base64.b32encode(secrets.token_bytes(20)).decode()
-
-
-def totp(secret, step):
-    digest = hmac.new(base64.b32decode(secret), struct.pack(">Q", step), hashlib.sha1).digest()
-    at = digest[-1] & 15
-    return f"{(struct.unpack('>I', digest[at:at + 4])[0] & 0x7FFFFFFF) % 10**6:06d}"
-
-
-def check_totp(user, code):
-    """Accept one time step of clock drift. Each code can be used only once."""
-    now = int(time.time()) // 30
-    for step in (now - 1, now, now + 1):
-        if hmac.compare_digest(totp(user.totp_secret, step).encode(), code.encode()):
-            # Conditional update, so concurrent requests cannot both succeed.
-            return bool(User.objects.filter(pk=user.pk, totp_last__lt=step).update(totp_last=step))
-    return False
-
-
-def totp_link(user):
-    label = urllib.parse.quote(f"Staff Management System:{user.signs_in_with}")
-    return f"otpauth://totp/{label}?secret={user.totp_secret}&issuer=Staff%20Management%20System"
+    return None
 
 
 def open_session(user):

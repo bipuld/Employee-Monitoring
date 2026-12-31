@@ -1,7 +1,6 @@
 """Accounts, company settings, notifications and the built portal."""
 import secrets
 
-import segno
 from django.conf import settings
 from django.db import connection, transaction
 from django.http import Http404, HttpResponse, JsonResponse
@@ -154,46 +153,6 @@ class ChangePasswordView(APIView):
         check_password(new, username=request.user.signs_in_with, phone=request.user.phone, name=request.user.name)
         accounts.set_password(request.user, new)
         return signed_in(request.user)
-
-
-class AuthenticatorView(APIView):
-    """Set up an authenticator app for password resets."""
-
-    @extend_schema(responses=OpenApiTypes.OBJECT)
-    def get(self, request):
-        return Response({"on": request.user.totp_on})
-
-    @extend_schema(request=inline_serializer("AuthenticatorStart", {"password": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
-    def post(self, request):
-        """Create a new secret. It becomes active after confirming a code (PUT)."""
-        user = self.owner(request)
-        if user.totp_on:
-            return Response({"code": "already_on"}, status=409)
-        user.totp_secret, user.totp_last = accounts.new_totp_secret(), 0
-        user.save(update_fields=["totp_secret", "totp_last"])
-        return Response({"secret": user.totp_secret, "qr": segno.make(accounts.totp_link(user), error="m").png_data_uri(scale=6, border=4)})
-
-    @extend_schema(request=inline_serializer("AuthenticatorCode", {"code": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
-    def put(self, request):
-        code = serializers.CharField(max_length=10).run_validation(request.data.get("code"))
-        if not request.user.totp_secret or not accounts.check_totp(request.user, code):
-            raise ValidationError({"code": ["This code is wrong or too old."]})
-        request.user.totp_on = True
-        request.user.save(update_fields=["totp_on"])
-        return Response({"on": True})
-
-    @extend_schema(request=inline_serializer("AuthenticatorOff", {"password": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
-    def delete(self, request):
-        user = self.owner(request)
-        user.totp_secret, user.totp_on = "", False
-        user.save(update_fields=["totp_secret", "totp_on"])
-        return Response({"on": False})
-
-    @staticmethod
-    def owner(request):
-        if not request.user.check_password(serializers.CharField(max_length=128).run_validation(request.data.get("password"))):
-            raise ValidationError({"password": ["This is not your current password."]})
-        return request.user
 
 
 class MeView(APIView):
