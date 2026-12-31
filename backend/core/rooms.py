@@ -1,4 +1,4 @@
-"""Conversations: who is in them, how each person sees them, and how far they have read.
+"""Conversations: membership, display names and read state.
 
 Everyone in a company can write to everyone else, one to one, and there is one conversation for all.
 A conversation has a key that depends on who looks at it: direct-<the other person> or team.
@@ -16,7 +16,7 @@ ONLINE_SECONDS = 75  # apps say hello every 30 seconds
 
 
 def find(user, key):
-    """The room behind a key, saved or not, if this person belongs in it."""
+    """Return the room for a key, possibly unsaved, if the user is a member."""
     kind, _, pk = str(key).partition("-")
     if kind == K.TEAM and not pk:
         return Room.objects.filter(company=user.company_id, kind=K.TEAM).first() or Room(company=user.company, kind=K.TEAM)
@@ -30,7 +30,7 @@ def find(user, key):
 
 
 def saved(room):
-    """The same room in the database. Two first messages at once still make one room."""
+    """Get or create the room. Safe for concurrent first messages."""
     if room.pk:
         return room
     if room.kind == K.DIRECT:
@@ -53,12 +53,12 @@ def name_for(room, user):
 
 
 def across(room, user):
-    """The ids on the other side: whose reading turns this person's ticks."""
+    """Ids of the other members, whose read state drives the message ticks."""
     return [u.pk for u in members(room) if u.pk != user.pk]
 
 
 def ticks(room, user):
-    """How far the other side has received and read. Not shown for the whole team."""
+    """Delivered and read position of the other member. Not used for team rooms."""
     if room.kind == K.TEAM or not room.pk:
         return {"got": 0, "read": 0}
     m = Mark.objects.filter(room=room, user__in=across(room, user)).aggregate(got=Max("got_id"), read=Max("read_id"))
@@ -66,7 +66,7 @@ def ticks(room, user):
 
 
 def mark(user, room, got=0, read=0):
-    """Moves this person's marks forward, never back, and shows it to the others."""
+    """Advance the user's read state and notify the other members."""
     if not room.pk:
         return
     last = Message.objects.filter(room=room).aggregate(m=Max("id"))["m"] or 0
@@ -96,14 +96,14 @@ def typing(user, room):
 
 
 def hello(user):
-    """True if this person was not online a moment ago."""
+    """Mark the user online. Return True if they were offline before."""
     new = cache.get(f"online:{user.pk}") is None
     cache.set(f"online:{user.pk}", 1, ONLINE_SECONDS)
     return new
 
 
 def goodbye(user):
-    """If another device is still open, its next hello puts the person back online."""
+    """Mark the user offline. Another open device restores it with its next hello."""
     cache.delete(f"online:{user.pk}")
     now = timezone.now()
     User.objects.filter(pk=user.pk).update(last_seen=now)
@@ -118,7 +118,7 @@ def online(ids):
 
 
 def overview(user, message_data):
-    """Every conversation this person can have, the newest first."""
+    """All conversations available to the user, most recent first."""
     staff = list(User.objects.filter(company=user.company_id))
     here = online([u.pk for u in staff])
     rooms = {}

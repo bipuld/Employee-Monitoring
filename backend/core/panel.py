@@ -1,4 +1,4 @@
-"""The first page of the control panel, and what its pages share. Private tasks, messages and emails never appear."""
+"""Admin dashboard and shared admin helpers. Private tasks, messages and emails are excluded."""
 import csv
 from datetime import timedelta
 
@@ -17,7 +17,7 @@ def tasks():
 
 
 def late(request):
-    """The red number beside Tasks."""
+    """Badge count for the Tasks menu item."""
     return tasks().open().filter(due_at__lt=timezone.now()).count() or ""
 
 
@@ -60,7 +60,7 @@ def dashboard(request, context):
         waiting=Invitation.objects.filter(accepted_at=None, expires_at__gt=now).count(),
         checks=[
             {"label": "Email sending", "on": mail.ready(), "hint": "Without it, invitation links are passed on by hand."},
-            {"label": "AI assistant", "on": ready(), "hint": "Needs an Anthropic key in backend/.env."},
+            {"label": "AI assistant", "on": ready(), "hint": "Needs an API key in backend/.env."},
             {"label": "Phone push", "on": settings.PUSH_ENABLED, "hint": "Only for an installed phone app."},
             {"label": "Safe for the internet", "on": not settings.DEBUG, "hint": "This is a local development server (DEBUG=1)."},
         ],
@@ -69,7 +69,7 @@ def dashboard(request, context):
 
 
 def safe(value):
-    """A spreadsheet runs text that starts like a formula. This keeps it text."""
+    """Escape values that a spreadsheet would run as formulas (CSV injection)."""
     text = "" if value is None else str(value)
     return f"'{text}" if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
@@ -84,7 +84,7 @@ def as_csv(name, head, lines):
 
 
 class ReadOnly:
-    """Can be looked at, not changed."""
+    """Read-only admin."""
 
     def has_add_permission(self, request, obj=None):
         return False

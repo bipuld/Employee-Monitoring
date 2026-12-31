@@ -12,12 +12,12 @@ export function toast(t: Omit<Toast, 'id'>, ms = 5000) {
 }
 export const dismiss = (id: number) => useToasts.setState((s) => ({ all: s.all.filter((t) => t.id !== id) }));
 
-/** Fills in the next new task. Not in the address, which stays in the history of a browser. */
+/** Prefilled values for the next task form. Kept out of the URL and browser history. */
 export const handed: { task?: Partial<TaskInput> } = {};
 
 export const useLink = create<{ connected: boolean }>(() => ({ connected: false }));
 
-/** The open WebSocket, for small signs: typing, received, read. */
+/** Open WebSocket, used to send typing, delivered and read signals. */
 let socket: WebSocket | null = null;
 export const setSocket = (ws: WebSocket | null) => {
   socket = ws;

@@ -31,9 +31,9 @@ class Pages(PageNumberPagination):
 
 
 def counted(rows):
-    """With the numbers for a list. Counting drops the usual order, so it is asked for again."""
+    """Annotate counts for lists. Aggregation drops the default ordering, so set it again."""
     def number(found, by):
-        """Counted apart: joined, many steps, comments and people would multiply each other."""
+        """Count in a subquery, because multiple joins would inflate the numbers."""
         return Coalesce(Subquery(found.order_by().values(by).annotate(n=Count("pk")).values("n")), 0)
 
     steps, parts = Step.objects.filter(task=OuterRef("pk")), Task.objects.filter(part_of=OuterRef("pk"), removed=False)
@@ -45,13 +45,13 @@ def counted(rows):
 
 
 def mine(user):
-    """What this person has to do: assigned to them, waiting at their desk, or their own without anyone else."""
+    """Open work of a user: assigned, waiting at their desk, or created without an assignee."""
     return Q(assignee=user) | Q(assignee=None, desk=user.role) | Q(assignee=None, desk="", created_by=user, group=False, part_of=None)
 
 
 @extend_schema(tags=["tasks"])
 class TaskViewSet(viewsets.ModelViewSet):
-    """Tasks this person may see."""
+    """Task API, limited to tasks the user can see."""
 
     queryset = Task.objects.none()
     permission_classes, pagination_class, http_method_names = [IsMember], Pages, ["get", "post", "patch", "delete"]
@@ -114,7 +114,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         return super().list(request, *args, **kwargs)
 
     def retrieve(self, request, *args, **kwargs):
-        """Whoever gave the task can see when it was first opened."""
+        """Return the task and record when the assignee first opened it."""
         task, me = self.get_object(), request.user
         if task.assignee_id == me.pk and task.created_by_id != me.pk and not task.seen_at and Task.objects.filter(pk=task.pk, seen_at=None).update(seen_at=timezone.now()):
             services.log(task.top, me, "seen")
@@ -127,7 +127,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         return Response(TaskDetailSerializer(self.get_queryset().get(pk=pk), context=self.get_serializer_context()).data, status=status)
 
     def edit(self):
-        """The task, for someone who may change what it says."""
+        """Get the task if the user may edit it."""
         task = self.locked()
         if task.part_of_id:
             raise PermissionDenied("This belongs to a group task. Change the group task instead.")
@@ -138,7 +138,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     def locked(self):
         seen = Task.objects.seen_by(self.request.user)
         rows = Task.objects.select_for_update(of=("self",)).select_related("company", "assignee", "created_by")
-        # The group first: people who finish at the same moment wait for each other, and none is missed.
+        # Lock the group first, so members finishing at the same time are serialised.
         group = get_object_or_404(seen, pk=self.kwargs["pk"]).part_of_id
         group = rows.get(pk=group) if group else None
         task = get_object_or_404(rows.filter(pk__in=seen.values("pk")), pk=self.kwargs["pk"])
@@ -199,7 +199,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def take(self, request, pk=None):
-        """Someone at the desk takes the task. The first one gets it."""
+        """Claim a desk task. The first request wins."""
         me, task = request.user, self.locked()
         if not task.desk or (task.desk != me.role and not me.manages):
             raise PermissionDenied("This task is not for your desk.")
@@ -285,7 +285,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def snooze(self, request, pk=None):
-        """Rings again later, on every device."""
+        """Snooze the alarm on all devices."""
         minutes = serializers.IntegerField(min_value=1, max_value=1440).run_validation(request.data.get("minutes", 10))
         task = self.alarmed()
         if task.status not in Task.OPEN:
@@ -300,7 +300,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def stop(self, request, pk=None):
-        """Switches the ringing off, on every device."""
+        """Turn off the alarm on all devices."""
         task = self.alarmed()
         services.silence(task)
         task.save()
@@ -315,7 +315,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
 
 class AlarmsView(APIView):
-    """This person's alarms for the next two weeks. The phone keeps them, so they ring without internet too."""
+    """Alarms for the next two weeks, stored on the phone for offline use."""
 
     permission_classes = [IsMember]
 
@@ -328,7 +328,7 @@ class AlarmsView(APIView):
 
 
 class DesksView(APIView):
-    """Where a task can be sent, and how busy each desk is."""
+    """Desks with their current workload."""
 
     permission_classes = [IsMember]
 
@@ -341,7 +341,7 @@ class DesksView(APIView):
 
 
 class SummaryView(APIView):
-    """The numbers of one person, for the home screen."""
+    """Personal task counts for the home screen."""
 
     permission_classes = [IsMember]
 
@@ -360,7 +360,7 @@ class SummaryView(APIView):
 
 
 class DashboardView(APIView):
-    """The whole company, for the owner and the IT manager. Private tasks are not counted."""
+    """Company-wide statistics for managers, excluding private tasks."""
 
     permission_classes = [IsManager]
 

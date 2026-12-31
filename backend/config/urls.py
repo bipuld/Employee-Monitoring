@@ -23,6 +23,6 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(permission_classes=[AllowAny]), name="schema"),
     path("api/docs/", DocsView.as_view(url_name="schema")),
     path("call/<uuid:call>/", call_page),
-    # Everything else belongs to the portal, whose screens have their own addresses.
+    # Everything else is handled by the portal's client-side router.
     re_path(r"^(?!api/|admin/|static/|call/|ws/)(?P<path>.*)$", web_app),
 ]

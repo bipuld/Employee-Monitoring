@@ -9,7 +9,7 @@ const bytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, '+').repla
 const text = (raw: ArrayBuffer | null) => btoa(String.fromCharCode(...new Uint8Array(raw!))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
 let listening = false
-/** After signing in, where the person has allowed notifications. */
+/** Subscribe after sign-in if notifications are allowed. */
 export async function startPush() {
   if (permit() !== 'on') return
   try {
@@ -28,7 +28,7 @@ export async function startPush() {
     sub ??= await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) })
     await post('/api/web-push/', { endpoint: sub.endpoint, p256dh: text(sub.getKey('p256dh')), auth: text(sub.getKey('auth')) })
   } catch {
-    // no push service here; an open tab still shows and rings everything
+    // push is not available, open tabs still get live updates
   }
 }
 export async function askPush(): Promise<Permit> {
@@ -43,6 +43,6 @@ export async function stopPush() {
     await api('/api/web-push/', { method: 'DELETE', body: { endpoint: sub.endpoint } })
     await sub.unsubscribe()
   } catch {
-    // the server forgets a browser that does not answer
+    // the server removes dead subscriptions
   }
 }

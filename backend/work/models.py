@@ -1,4 +1,4 @@
-"""Tasks: for oneself, for a colleague, or for a desk such as IT."""
+"""Tasks for a user, a group or a desk."""
 from django.core.validators import MaxValueValidator
 from django.db import models
 from django.db.models import Q
@@ -9,7 +9,7 @@ from core.models import DESKS, Company, User
 
 class TaskQuerySet(models.QuerySet):
     def seen_by(self, user):
-        """Managers see all but private tasks. Others see what they made, what is theirs, and their desk's."""
+        """Managers see all non-private tasks. Others see their own, assigned and desk tasks."""
         rows = self.filter(company=user.company_id)
         if user.manages:
             return rows.filter(Q(private=False) | Q(created_by=user))
@@ -52,14 +52,14 @@ class Task(models.Model):
     notes = models.TextField(blank=True, max_length=4000)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="tasks_made")
     assignee = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks")
-    # Sent to everyone with this role. Whoever takes it becomes the assignee, and the desk still sees it.
+    # Role that receives the task. Whoever takes it becomes the assignee.
     desk = models.CharField(max_length=12, blank=True, choices=[(d.value, d.label) for d in DESKS])
     private = models.BooleanField(default=False)  # only for its maker, also hidden from managers
     status = models.CharField(max_length=9, choices=Status, default=Status.TODO)
     priority = models.PositiveSmallIntegerField(choices=Priority, default=Priority.NORMAL)
     due_at = models.DateTimeField(null=True, blank=True)
     repeat = models.CharField(max_length=8, choices=Repeat, default=Repeat.NONE)
-    # Minutes before the due time that it rings; empty: it does not.
+    # Minutes before the due time, or null for no alarm.
     alarm_before = models.PositiveIntegerField(null=True, blank=True, validators=[MaxValueValidator(7 * 24 * 60)])
     alarm_at = models.DateTimeField(null=True, blank=True, editable=False)
     alarm = models.CharField(max_length=7, choices=Alarm, default=Alarm.OFF, editable=False)
@@ -68,9 +68,9 @@ class Task(models.Model):
     changed_at = models.DateTimeField(auto_now=True)
     done_at = models.DateTimeField(null=True, blank=True)
     done_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    # The next one of a repeating task. A task that is reopened and done again does not make a second.
-    # A group task holds one part for each person. A part is a task of its own, with its own status, alarm and steps,
-    # so everyone is tracked alone. The group task is done when every part is.
+    # Next occurrence of a repeating task, set once so reopening does not create another.
+    # A group task has one part per person. Each part is a task with its own status, alarm and steps.
+    # The group task is done when all parts are done.
     group = models.BooleanField(default=False, editable=False)
     everyone = models.BooleanField(default=False, editable=False)  # all staff, also those who join later
     part_of = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, editable=False, related_name="parts")
@@ -94,12 +94,12 @@ class Task(models.Model):
 
     @property
     def top(self):
-        """The group task of a part, else the task itself."""
+        """The parent group task, or the task itself."""
         return self.part_of if self.part_of_id else self
 
 
 class Step(models.Model):
-    """One line of a checklist."""
+    """Checklist item."""
 
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="steps")
     text = models.CharField(max_length=200)
@@ -123,7 +123,7 @@ class Comment(models.Model):
 
 
 class Event(models.Model):
-    """History: who did what. Lines are only added."""
+    """Append-only task history."""
 
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="events")
     actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")

@@ -12,7 +12,7 @@ from days.models import Entry
 from work import services
 from work.models import Comment, Event, Step, Task
 
-PASSWORD = "karya-demo-1"
+PASSWORD = "sms-demo-1"
 R = User.Role
 PEOPLE = [
     ("Demo Owner", R.OWNER), ("Nabin Karki", R.IT_MANAGER), ("Sunita Rai", R.RESERVATION), ("Bikash Lama", R.RESERVATION),

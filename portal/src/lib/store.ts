@@ -7,9 +7,9 @@ const system = matchMedia('(prefers-color-scheme: dark)')
 const paint = (look: Look) => {
   document.documentElement.dataset.theme = look === 'dark' || (look === 'auto' && system.matches) ? 'dark' : 'light'
 }
-export const useLook = create<{ look: Look }>(() => ({ look: (localStorage.getItem('karya-look') as Look) || 'dark' }))
+export const useLook = create<{ look: Look }>(() => ({ look: (localStorage.getItem('sms-look') as Look) || 'dark' }))
 export function setLook(look: Look) {
-  localStorage.setItem('karya-look', look)
+  localStorage.setItem('sms-look', look)
   useLook.setState({ look })
   paint(look)
 }
@@ -25,7 +25,7 @@ export function toast(t: Omit<Toast, 'id'>, ms = 6000) {
 }
 export const dismiss = (id: number) => useToasts.setState((s) => ({ all: s.all.filter((t) => t.id !== id) }))
 
-/** The form for a new task, open from anywhere, with what is known already. */
+/** Global new-task form with optional default values. */
 export const useNewTask = create<{ start: Partial<TaskInput> | null }>(() => ({ start: null }))
 export const newTask = (start: Partial<TaskInput> = {}) => useNewTask.setState({ start })
 

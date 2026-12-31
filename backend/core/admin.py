@@ -1,4 +1,4 @@
-"""The control panel. Messages between people are on purpose not here, and neither is any email."""
+"""Admin site. Private messages and emails are intentionally not registered."""
 from datetime import timedelta
 
 from django import forms
@@ -28,7 +28,7 @@ for model in (BlacklistedToken, OutstandingToken):
 
 
 def ends_ownership(user, role, active):
-    """Whether this change would leave a company without anyone who may decide."""
+    """Whether this change would leave a company without an active owner."""
     if not user.pk or not user.company_id or (role == User.Role.OWNER and active):
         return False
     owners = User.objects.filter(company=user.company_id, role=User.Role.OWNER, is_active=True)
@@ -40,7 +40,7 @@ class CompanyForm(forms.ModelForm):
         model, fields = Company, ["name", "phone", "country", "time_zone", "email_domain", "mail_provider", "about", "accent", "website", "email", "address", "city", "latitude", "longitude"]
 
     def clean(self):
-        """The same rules as in the settings of the portal."""
+        """Apply the same validation as the portal settings."""
         data = super().clean()
         check = CompanySerializer(self.instance if self.instance.pk else None, data={k: v for k, v in data.items() if v is not None}, partial=True)
         if not check.is_valid():
@@ -136,7 +136,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         return {"company": request.user.company_id, **super().get_changeform_initial_data(request)}
 
     def has_delete_permission(self, request, obj=None):
-        """Closing an account keeps the history of what this person did, and frees their group tasks."""
+        """Deactivate instead of delete, to keep the history. Group tasks are released."""
         return False
 
     @display(description="Name", header=True, ordering="name")
@@ -265,7 +265,7 @@ class InvitationAdmin(ModelAdmin):
 
 @admin.register(Call)
 class CallAdmin(ReadOnly, ModelAdmin):
-    """Who called when, never what was said: that is not stored anywhere."""
+    """Call log: participants and times only. Media is never stored."""
 
     list_display = ["created_at", "caller", "kind", "answered_by", "result", "length"]
     list_filter = ["state", "video", ("created_at", RangeDateTimeFilter)]
@@ -288,7 +288,7 @@ class CallAdmin(ReadOnly, ModelAdmin):
 
 @admin.register(LogEntry)
 class LogEntryAdmin(ReadOnly, ModelAdmin):
-    """What was changed in this control panel, and by whom."""
+    """Audit log of changes made in the admin."""
 
     list_display = ["action_time", "user", "what", "content_type", "object_repr", "change"]
     list_filter = ["action_flag", ("action_time", RangeDateTimeFilter)]

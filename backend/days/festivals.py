@@ -1,4 +1,4 @@
-"""The festivals and public holidays of Nepal, and the days the whole world marks.
+"""Festivals and public holidays of Nepal, plus international days.
 
 Three kinds of rules: a fixed day of a Nepali month, a fixed day of an English month, and a day of the moon.
 The government publishes its list for one year at a time. For a year in LISTED the dates here were compared with
@@ -30,7 +30,7 @@ SOLAR = [
     ("martyrs", "Martyrs' Day", "सहिद दिवस", (10, 16), ALL, ""),
     ("democracy", "National Democracy Day", "राष्ट्रिय प्रजातन्त्र दिवस", (11, 7), ALL, ""),
 ]
-# The same in every country.
+# International days.
 WORLD = [
     ("english-new-year", "English New Year", "अंग्रेजी नयाँ वर्ष", (1, 1), "", ""),
     ("valentine", "Valentine's Day", "प्रणय दिवस", (2, 14), "", ""),
@@ -87,7 +87,7 @@ MOON = [
     ("holi-terai", "Fagu Purnima (Holi) in the Terai", "फागु पूर्णिमा (तराई)", (10, 15, "rise"), ALL, "The 21 Terai districts"),
     ("ghode", "Ghode Jatra", "घोडेजात्रा", (10, 30, "set"), SOME, VALLEY),
 ]
-# What the government decided differently from the rule.
+# Dates where the official calendar differs from the calculation.
 SET = {2083: {"fulpati": date(2026, 10, 17)}}
 
 
@@ -97,7 +97,7 @@ def _row(key, title, title_ne, day, off, who, year, sure=False):
 
 @lru_cache(16)
 def of_year(year):
-    """Every festival of one Nepali year, in order."""
+    """All festivals of a Nepali year, sorted by date."""
     first, last = bs.to_ad(year, 1, 1), bs.to_ad(year, 12, bs.month_length(year, 12))
     settled = year <= bs.SETTLED + 1
     out = [_row(k, en, ne, bs.to_ad(year, *at), off, who, year, settled) for k, en, ne, at, off, who in SOLAR]
@@ -115,7 +115,7 @@ def of_year(year):
                         seen[k] = _row(k, en, ne, fixed.get(k, day), off, who, year)
     if holi := seen.get("holi-terai"):
         seen["holi"] = {**holi, "key": "holi", "title": "Fagu Purnima (Holi) in the hills", "title_ne": "फागु पूर्णिमा (पहाड)", "date": holi["date"] - timedelta(days=1), "who": "The 56 hill and mountain districts"}
-    # Dashain and Tihar go on for a while after the main day.
+    # Dashain and Tihar span several days.
     if tika := seen.get("dashami"):
         for n, en, ne in ((1, "Dashain, Ekadashi", "दशैं, एकादशी"), (2, "Dashain, Dwadashi", "दशैं, द्वादशी")):
             seen[f"dashain-{n}"] = {**tika, "key": f"dashain-{n}", "title": en, "title_ne": ne, "date": tika["date"] + timedelta(days=n)}
@@ -126,7 +126,7 @@ def of_year(year):
                     seen[f"dashain-off-{n}"] = {**tika, "key": f"dashain-off-{n}", "title": "Dashain holiday", "title_ne": "दशैं बिदा", "date": day}
     if tika := seen.get("bhai"):
         seen["tihar-end"] = {**tika, "key": "tihar-end", "title": "Tihar, the day after Bhai Tika", "title_ne": "तिहार, भाइटीकाको भोलिपल्ट", "date": tika["date"] + timedelta(days=1)}
-        # A moon day more or less leaves a gap or an overlap between Laxmi Puja and Bhai Tika. The days off have none.
+        # A skipped or repeated tithi can leave a gap between Laxmi Puja and Bhai Tika, so days off are filled in.
         if (laxmi := seen.get("laxmi")) and seen.get("gobardhan"):
             between = laxmi["date"] + timedelta(days=1)
             if between < seen["gobardhan"]["date"]:
@@ -140,7 +140,7 @@ def of_year(year):
 
 
 def between(first, last, nepal=True):
-    """Festivals from one English date to another."""
+    """Festivals between two Gregorian dates."""
     out = []
     for year in range(bs.to_bs(first)[0], bs.to_bs(last)[0] + 1):
         for f in of_year(year):

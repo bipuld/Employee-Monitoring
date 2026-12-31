@@ -12,7 +12,7 @@ type Pages = InfiniteData<Part, number>
 interface Chats { unread: number; chats: Chat[] }
 
 export const useChats = () => useQuery({ queryKey: ['chats'], queryFn: () => api<Chats>('/api/chats/') })
-/** The conversation on screen, so its new messages need no pop-up. */
+/** The open conversation, whose messages do not trigger a toast. */
 export const open: { chat: string | null } = { chat: null }
 
 function patchChats(change: (chats: Chat[]) => Chat[]) {
@@ -33,7 +33,7 @@ export const useMessages = (key: string) =>
     queryFn: async ({ pageParam }) => {
       const part = await api<Part>(`/api/chats/${key}/${pageParam ? `?before=${pageParam}` : ''}`)
       if (pageParam) return part
-      // What this tab has and the answer lacks: not sent yet, or it came in while this was loading.
+      // Keep local messages missing from the response: unsent, or received while loading.
       const known = new Set(part.messages.map((m) => m.client_id))
       const have = cache.getQueryData<Pages>(['chat', key])?.pages.flatMap((p) => p.messages) ?? []
       const newer = have.filter((m) => !known.has(m.client_id) && (m.local || m.id > (part.messages[0]?.id ?? 0)))
@@ -82,7 +82,7 @@ export async function react(m: ChatMessage, sign: string) {
   }
 }
 
-/** One after another, so messages arrive in the order they were written. */
+/** Send sequentially to preserve the message order. */
 let line: Promise<unknown> = Promise.resolve()
 function inOrder<T>(work: () => Promise<T>) {
   const next = line.then(work, work)
@@ -90,7 +90,7 @@ function inOrder<T>(work: () => Promise<T>) {
   return next
 }
 
-/** Photos are sent as JPEG and not larger than a screen needs. */
+/** Resize photos and convert them to JPEG before upload. */
 async function asPhoto(file: File) {
   const image = await createImageBitmap(file)
   const part = Math.min(1, 2000 / Math.max(image.width, image.height))
@@ -123,7 +123,7 @@ export async function say(chat: string, text: string, file?: File, retry?: ChatM
     place({ ...m, local: 'failed', problem: e instanceof ApiError && e.status === 413 ? 'This file is too large.' : 'Not sent' })
   }
 }
-/** randomUUID exists only at secure addresses, and an office may open the portal by its IP. */
+/** crypto.randomUUID requires HTTPS, so provide a fallback for LAN addresses. */
 function fallbackId() {
   const b = crypto.getRandomValues(new Uint8Array(16))
   b[6] = (b[6] & 15) | 64

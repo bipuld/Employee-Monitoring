@@ -8,13 +8,13 @@ export function CallFrame({ call, start }: FrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (ready && start) frame.current?.contentWindow?.postMessage({ karyaCall: start }, API_URL);
+    if (ready && start) frame.current?.contentWindow?.postMessage({ smsCall: start }, API_URL);
   }, [ready, start]);
   useEffect(() => {
     let retry: ReturnType<typeof setTimeout>;
     const fresh = () =>
       void newTicket(call)
-        .then((karyaTicket) => frame.current?.contentWindow?.postMessage({ karyaTicket }, API_URL))
+        .then((smsTicket) => frame.current?.contentWindow?.postMessage({ smsTicket }, API_URL))
         .catch(() => (retry = setTimeout(fresh, 3000)));
     const listen = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== API_URL || typeof e.data !== 'string') return;

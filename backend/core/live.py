@@ -47,7 +47,7 @@ def user_group(user_id):
 
 
 def _send(group, message):
-    """Send once the database change is really saved."""
+    """Send after the transaction commits."""
 
     def send():
         async_to_sync(get_channel_layer().group_send)(group, {"type": "push", "message": message})
@@ -56,17 +56,17 @@ def _send(group, message):
 
 
 def broadcast(company_id, message):
-    """To the owner and the IT manager."""
+    """Send to the managers of a company."""
     _send(group_name(company_id), message)
 
 
 def tell(user_id, message):
-    """To every open app of one person."""
+    """Send to all connected clients of a user."""
     _send(user_group(user_id), message)
 
 
 def tell_many(messages):
-    """[(user id, message), ...] in one go, so a message to many people is not slower."""
+    """Send [(user id, message), ...] concurrently."""
     messages = list(messages)
 
     async def send():
@@ -130,7 +130,7 @@ class LiveConsumer(AsyncJsonWebsocketConsumer):
             await super().receive(text_data=text_data, **kwargs)
 
     async def receive_json(self, content, **kwargs):
-        """Small signs of life: hello, typing, received and read."""
+        """Handle presence, typing, delivered and read signals."""
         now = time.monotonic()
         if now - self.window > 10:
             self.window, self.count = now, 0
@@ -160,7 +160,7 @@ class LiveConsumer(AsyncJsonWebsocketConsumer):
 
 
 def in_call(user):
-    """Calls this person takes part in now."""
+    """Active calls the user is taking part in."""
     return (Q(caller=user) & ~Q(room__kind="team")) | Q(answered_by=user) | Q(members__in=CallMember.objects.filter(user=user, left_at=None))
 
 
@@ -184,7 +184,7 @@ class CallConsumer(AsyncJsonWebsocketConsumer):
             return
         self.group, self.name, self.call_id = f"call_{call_id}", user.name, str(call_id)
         self.me = await database_sync_to_async(self.card)(user)
-        # The same person on another device, or an old connection of this one, gives way.
+        # Replace any older connection of the same user.
         await self.channel_layer.group_send(self.group, {"type": "replaced", "by": self.channel_name, "user": user.pk})
         await self.channel_layer.group_add(self.group, self.channel_name)
         await cache.aset(in_call_key(call_id, user.pk), self.channel_name, 5 * 3600)

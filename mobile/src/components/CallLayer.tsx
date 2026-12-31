@@ -15,7 +15,7 @@ const WORDS = {
   end: 'End call', waiting: 'Waiting for the others', people: '{n} people',
 };
 
-/** Ringing and talking, on top of everything. Made small, the rest of the app can be used meanwhile. */
+/** Incoming and active calls, shown above all screens. Can be minimised. */
 export function CallLayer() {
   const { call, setup, inside, small } = useCall();
   const edge = useSafeAreaInsets();

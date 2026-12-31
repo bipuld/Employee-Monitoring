@@ -1,4 +1,4 @@
-"""Messages and calls between everyone in a company."""
+"""Chat and calls API."""
 import base64
 import hashlib
 import hmac
@@ -67,7 +67,7 @@ def reactions(target):
 
 
 def give(user, sign, **target):
-    """One sign per person. Another replaces it, and none takes it back."""
+    """Set, replace or remove the user's reaction."""
     if sign not in ("", *Reaction.SIGNS):
         raise ValidationError({"sign": ["Choose one of the signs."]})
     if sign:
@@ -77,7 +77,7 @@ def give(user, sign, **target):
 
 
 class ChatsView(APIView):
-    """Every conversation the person can have, with unread counts and who is online."""
+    """List conversations with unread counts and presence."""
 
     permission_classes = [IsMember]
 
@@ -117,7 +117,7 @@ MEDIA_WORDS = {
 
 
 def post_message(me, room, client_id, file=None, **values):
-    """Saves a message once, however often it is sent, and tells everyone in the conversation."""
+    """Save a message idempotently and notify the members."""
     with transaction.atomic():
         room = rooms.saved(room)
         message, new = Message.objects.get_or_create(client_id=client_id, defaults={"room": room, "sender": me, **values})
@@ -152,7 +152,7 @@ LINK_SECONDS = 2 * 3600
 
 
 def media_type(data):
-    """What the first bytes say it is. The name and type a phone claims are not trusted."""
+    """Detect the file type from its content instead of trusting the client."""
     if data.startswith(b"\xff\xd8\xff"):
         return "photo", "image/jpeg"
     if data[4:8] == b"ftyp" and data[8:12] not in (b"heic", b"heix", b"mif1", b"avif"):
@@ -173,7 +173,7 @@ class MediaValues(serializers.Serializer):
 
 
 class SendMediaView(APIView):
-    """A message with a photo (JPEG), a video or any file. The body is the file itself."""
+    """Upload an attachment (photo, video or file) as the raw request body."""
 
     permission_classes = [IsMember]
     throttle_scope = "media"
@@ -189,7 +189,7 @@ class SendMediaView(APIView):
         data = b"" if length.isdecimal() and int(length) > limit else request._request.read(limit + 1)
         if not data or len(data) > limit:
             return Response({"code": "too_large", "limit_mb": settings.MAX_VIDEO_MB}, status=413)
-        # Files are only ever downloaded, never opened as a page of this site.
+        # Always sent as a download, so uploads cannot run on this origin.
         kind, content_type = ("file", "application/octet-stream") if v["as_file"] else media_type(data)
         if kind is None or (kind == "photo" and len(data) > MAX_PHOTO):
             return Response({"code": "not_supported"}, status=415)
@@ -201,7 +201,7 @@ class SendMediaView(APIView):
 
 
 class MediaLinkView(APIView):
-    """An address that a video player can open for two hours, because players cannot sign in."""
+    """Signed media URL, valid for two hours, for players that cannot send a token."""
 
     permission_classes = [IsMember]
 
@@ -218,7 +218,7 @@ def media_path(message):
 
 
 class FilesView(APIView):
-    """What was shared in a conversation: the newest photos and videos, and the newest files."""
+    """Recent media and files of a conversation."""
 
     permission_classes = [IsMember]
     MOST = 24
@@ -234,7 +234,7 @@ class FilesView(APIView):
 
 
 def media_file(request, token):
-    """The bytes, in pieces when asked, so a video starts at once and can be skipped through."""
+    """Serve media with HTTP range support for seeking."""
     try:
         pk = signing.loads(token, salt=SECRET, max_age=LINK_SECONDS)
     except signing.BadSignature:
@@ -266,7 +266,7 @@ def media_file(request, token):
 
 
 def message_for(user, pk):
-    """A message, for someone who is in its conversation."""
+    """Get a message if the user is a member of its conversation."""
     message = get_object_or_404(Message.objects.select_related("room__a", "room__b"), pk=pk)
     if user.pk not in {u.pk for u in rooms.members(message.room)}:
         raise Http404
@@ -274,7 +274,7 @@ def message_for(user, pk):
 
 
 class ReactView(APIView):
-    """A sign for a message, from anyone in the conversation."""
+    """React to a message."""
 
     permission_classes = [IsMember]
 
@@ -299,7 +299,7 @@ class ReactView(APIView):
 
 
 class ReadView(APIView):
-    """For apps without a live link at the moment. Otherwise reading goes over the live link."""
+    """Mark as read over HTTP, used when the WebSocket is down."""
 
     permission_classes = [IsMember]
 
@@ -315,7 +315,7 @@ class ReadView(APIView):
 
 
 def inside(call):
-    """The ids of everyone in a group call now."""
+    """Ids of the current group call participants."""
     return [m.user_id for m in call.members.all() if m.left_at is None]
 
 
@@ -361,7 +361,7 @@ def enter(call, user):
 
 
 def leave(call, user):
-    """The last person to leave ends a group call."""
+    """Leave a group call and end it if nobody is left."""
     call.members.filter(user=user, left_at=None).update(left_at=timezone.now())
     _forget(call)
     if inside(call):
@@ -375,7 +375,7 @@ def _forget(call):
 
 
 def vanished(call_id, user_id):
-    """An app that closed without saying goodbye does not stay in the call."""
+    """Remove a participant whose connection dropped without leaving."""
     with transaction.atomic():
         call = Call.objects.select_for_update(of=("self",)).select_related(*CALL_PARTS).filter(pk=call_id, state=Call.State.ACTIVE).first()
         if call and call.room.kind == Room.Kind.TEAM and user_id in inside(call):
@@ -383,14 +383,14 @@ def vanished(call_id, user_id):
 
 
 def expire(company):
-    """Calls nobody answered, and calls whose apps vanished, do not stay open for ever."""
+    """Close unanswered and abandoned calls."""
     now = timezone.now()
     old = Q(state=Call.State.RINGING, created_at__lt=now - timedelta(seconds=RING_SECONDS)) | Q(
         state=Call.State.ACTIVE, answered_at__lt=now - timedelta(hours=4)
     )
     for call in Call.objects.select_for_update(of=("self",)).select_related(*CALL_PARTS).filter(old, company=company):
         finish(call, Call.State.MISSED if call.state == Call.State.RINGING else Call.State.ENDED)
-    # Group calls whose people are all gone, for example after the server was restarted.
+    # Group calls without participants, for example after a restart.
     for call in Call.objects.select_for_update(of=("self",)).select_related(*CALL_PARTS).filter(
         company=company, state=Call.State.ACTIVE, room__kind=Room.Kind.TEAM
     ):
@@ -411,7 +411,7 @@ class CallsView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        """Recent calls, and whatever is ringing for someone who has just opened the app."""
+        """Recent calls and any call currently ringing."""
         me = request.user
         with transaction.atomic():
             expire(me.company)
@@ -444,7 +444,7 @@ class CallsView(APIView):
 
     @staticmethod
     def group(me, room, video):
-        """Starts a call for all staff, or joins the one that is running."""
+        """Start the company-wide call, or join it if it is already running."""
         list(Room.objects.select_for_update().filter(pk=room.pk))
         list(User.objects.select_for_update().filter(pk=me.pk))
         expire(me.company)
@@ -508,7 +508,7 @@ class CallActionView(APIView):
 
 
 def ice_servers(user):
-    """How two phones find each other. TURN carries the call when their networks block a direct path."""
+    """ICE servers. TURN relays the call when no direct connection is possible."""
     servers = [{"urls": settings.STUN_URL}] if settings.STUN_URL else []
     if settings.TURN_URL and settings.TURN_SECRET:
         name = f"{int(clock.time()) + 4 * 3600}:{user.pk}"  # a password that expires by itself
@@ -518,7 +518,7 @@ def ice_servers(user):
 
 
 class CallSetupView(APIView):
-    """What the call page needs, for the two people in an answered call."""
+    """Connection details for the call page."""
 
     permission_classes = [IsMember]
 
@@ -535,7 +535,7 @@ class CallSetupView(APIView):
 
 @xframe_options_exempt
 def call_page(request, call):
-    """Holds no data: the app hands it the ticket after opening it."""
+    """Static call page. The client passes the ticket after loading it."""
     context = {"call": call}
     if "app" in request.GET:  # the phone app keeps the page itself, script included
         context["script"] = Path(finders.find("core/call.js")).read_text(encoding="utf-8")

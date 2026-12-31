@@ -39,7 +39,7 @@ class TaskSerializer(serializers.ModelSerializer):
     parts_all = serializers.IntegerField(read_only=True, default=0)
     parts_done = serializers.IntegerField(read_only=True, default=0)
     may_edit = serializers.SerializerMethodField()
-    # For a group task: the people, or all staff.
+    # Group task: selected people or all staff.
     people = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True, required=False, write_only=True)
     everyone = serializers.BooleanField(required=False)
 
@@ -105,7 +105,7 @@ class NewTaskSerializer(TaskSerializer):
 
 
 class PartSerializer(serializers.ModelSerializer):
-    """How far one person of a group is."""
+    """Progress of one group member."""
 
     person = serializers.IntegerField(source="assignee_id")
     name = serializers.CharField(source="assignee.name", default="")

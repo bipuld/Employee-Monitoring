@@ -31,7 +31,7 @@ CODE_MINUTES, CODE_TRIES, CODES_PER_HOUR = 10, 5, 5
 
 
 def find(typed):
-    """The person behind what was typed. Owners and administrators have a username, everyone else their email."""
+    """Find a user by login name: username for owners and admins, email for everyone else."""
     typed = str(typed or "").strip().lower()[:254]
     if not typed:
         return None
@@ -40,7 +40,7 @@ def find(typed):
 
 
 def _key(user, typed=""):
-    """Wrong passwords count per person. Names without an account count too, so the answers do not differ."""
+    """Failed attempts are counted per login name, including unknown names, so responses do not reveal accounts."""
     return f"login-failures:{user.pk}" if user else "login-failures:" + hashlib.sha256(str(typed).strip().lower().encode()).hexdigest()
 
 
@@ -49,7 +49,7 @@ def is_locked(user, typed=""):
 
 
 class LockingBackend(ModelBackend):
-    """After ten wrong passwords an account rests for 15 minutes, in the app and in /admin/."""
+    """Lock an account for 15 minutes after ten failed attempts, for both the API and /admin/."""
 
     def authenticate(self, request, username=None, password=None, **kwargs):
         if not username or password is None:
@@ -75,7 +75,7 @@ class LockingBackend(ModelBackend):
 
 
 def _provider(phone):
-    """Sparrow SMS reaches Nepal, Twilio the rest of the world."""
+    """Use Sparrow SMS for Nepal and Twilio elsewhere."""
     if not phone:
         return None
     if not phone.startswith("+") or phone.startswith("+977"):
@@ -94,7 +94,7 @@ def send_sms(phone, text):
 
 
 def sms_now(phone, text):
-    """True when the SMS service took it."""
+    """Return True if the provider accepted the message."""
     if _provider(phone) == "twilio":
         door = base64.b64encode(f"{settings.TWILIO_SID}:{settings.TWILIO_TOKEN}".encode()).decode()
         wish = urllib.request.Request(
@@ -122,7 +122,7 @@ SMS_TEXT = {
 
 
 def too_many(typed):
-    """Minutes to wait after five codes in an hour, else None. Counts what was typed, so it says nothing about accounts."""
+    """Minutes to wait after five codes in an hour, else None. Keyed by input, so it does not reveal accounts."""
     key = "forgot:" + hashlib.sha256(typed.strip().lower().encode()).hexdigest()
     now = timezone.now().timestamp()
     asked = [t for t in cache.get(key, []) if t > now - 3600]
@@ -133,7 +133,7 @@ def too_many(typed):
 
 
 def forgot(user):
-    """Says nothing about whether there is an account."""
+    """Send a reset code. Never reveals whether the account exists."""
     if user is None or not user.is_active:
         return
     if user.email_verified and mail.ready():
@@ -153,7 +153,7 @@ def new_code(user):
 
 
 def use_code(user, code):
-    """The user, if this is their newest code or one from their authenticator app."""
+    """Return the user if the code is their latest one or a valid authenticator code."""
     if user is None:
         return None
     with transaction.atomic():
@@ -172,7 +172,7 @@ def use_code(user, code):
                 return entry.user
     if not user.is_active or not user.totp_on:
         return None
-    # Few tries a day, because these codes alone open the account.
+    # Strict daily limit, since a code alone is enough to reset the password.
     key = f"totp-tries:{user.pk}"
     cache.add(key, 0, 24 * 3600)
     try:
@@ -201,11 +201,11 @@ def totp(secret, step):
 
 
 def check_totp(user, code):
-    """Allows a clock that is half a minute off. The same code never works twice."""
+    """Accept one time step of clock drift. Each code can be used only once."""
     now = int(time.time()) // 30
     for step in (now - 1, now, now + 1):
         if hmac.compare_digest(totp(user.totp_secret, step).encode(), code.encode()):
-            # The database decides, so two requests at once cannot both win.
+            # Conditional update, so concurrent requests cannot both succeed.
             return bool(User.objects.filter(pk=user.pk, totp_last__lt=step).update(totp_last=step))
     return False
 
@@ -220,7 +220,7 @@ def open_session(user):
 
 
 def set_password(user, password):
-    """A new password signs out every other device (see CHECK_REVOKE_TOKEN)."""
+    """Changing the password revokes all other sessions (see CHECK_REVOKE_TOKEN)."""
     user.set_password(password)
     user.save(update_fields=["password"])
     user.reset_codes.update(used=True)

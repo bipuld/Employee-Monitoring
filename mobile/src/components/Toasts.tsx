@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dismiss, useToasts } from '@/lib/store';
 import { Icon, Txt } from './ui';
 
-/** Short news at the top. A tap opens what it is about. */
+/** Toast messages. Tapping one opens the related screen. */
 export function Toasts() {
   const all = useToasts((s) => s.all);
   const edge = useSafeAreaInsets();

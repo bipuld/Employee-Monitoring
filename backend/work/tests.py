@@ -407,7 +407,7 @@ class Groups(Base):
 
 
 class Assistant(Base):
-    """Claude itself is not asked here: only what is sent, and what is done with the answer."""
+    """The API is mocked. Checks the request we send and how the response is handled."""
 
     def answered(self, shape, **values):
         from unittest.mock import patch

@@ -1,4 +1,4 @@
-"""The work that runs in the background. Every task can be tried again without harm."""
+"""Background tasks. All of them are safe to retry."""
 import logging
 from datetime import timedelta
 
@@ -18,20 +18,20 @@ PUSH_WAITS = (5, 60)
 @signals.task_prerun.connect
 @signals.task_postrun.connect
 def fresh_connection(**kwargs):
-    """A thread that has slept for hours must not use a dead connection to the database."""
+    """Drop stale database connections before and after a task."""
     if not settings.CELERY_TASK_ALWAYS_EAGER:
         close_old_connections()
 
 
 def again(task, waits):
-    """The pause before the next try, or None when it was the last one."""
+    """Delay before the next retry, or None when out of retries."""
     done = task.request.retries
     return waits[done] if done < len(waits) else None
 
 
 @shared_task(bind=True, max_retries=None)
 def send_mail(self, args, words, mark=None):
-    """`mark` names the code or invitation this email carries, to note there how it went."""
+    """`mark` identifies the code or invitation whose delivery status is updated."""
     from . import mail
     from .models import EmailCode, Invitation
 
@@ -80,7 +80,7 @@ def send_browser(self, device, payload, seconds):
 
 @shared_task
 def tidy():
-    """Every night: used codes and dead tokens."""
+    """Nightly cleanup of old codes and expired tokens."""
     from .models import EmailCode, ResetCode
 
     old = timezone.now() - timedelta(days=2)

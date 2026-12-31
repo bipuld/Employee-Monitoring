@@ -7,7 +7,7 @@ import { hush, loop } from './sounds'
 import { toast } from './store'
 import type { Call, CallSetup } from './types'
 
-/** `inside`: this person takes part, not only hears it ring. `setup` is there once the page may connect. */
+/** `inside` means the user has joined. `setup` is set once the call page can connect. */
 interface State { call: Call | null; setup: CallSetup | null; inside: boolean; small: boolean; group: Call | null }
 export const useCall = create<State>(() => ({ call: null, setup: null, inside: false, small: false, group: null }))
 const RING_MS = 45000
@@ -36,7 +36,7 @@ function enter(call: Call) {
     .catch(() => void hangUp())
 }
 
-/** Every change of a call arrives here, from the live link or from our own requests. */
+/** Handles call updates from the WebSocket and from API responses. */
 export function onCall(c: Call) {
   if (c.group) return onGroup(c)
   const id = me()?.id
@@ -61,7 +61,7 @@ export function onCall(c: Call) {
   if (c.caller === id && c.state === 'missed') toast({ title: `${c.name} did not answer` })
 }
 
-/** A team call runs from its first moment. It rings for the others, who can join until it ends. */
+/** Start a team call. Others can join until it ends. */
 function onGroup(c: Call) {
   const id = me()?.id ?? 0
   const running = c.state === 'active' && c.members.length > 0
@@ -119,10 +119,10 @@ export async function hangUp() {
   clear()
   if (c) await post(`/api/calls/${c.id}/end/`).catch(() => undefined)
 }
-/** The same person joined on another device, which goes on with the call. */
+/** The user joined on another device, so leave here. */
 export const moved = () => clear()
 export const newTicket = async (id: string) => (await post<CallSetup>(`/api/calls/${id}/setup/`)).ticket
-/** For an app that was opened while it still rings. */
+/** Load a call that was already ringing when the app opened. */
 export async function checkRinging() {
   const calls = await api<Call[]>('/api/calls/').catch(() => [])
   const ringing = calls.find((c) => !c.group && c.state === 'ringing' && c.caller !== me()?.id)

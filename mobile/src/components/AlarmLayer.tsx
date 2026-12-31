@@ -14,7 +14,7 @@ import { Icon, Txt, type IconName } from './ui';
 const TOO_OLD = 10 * 60000;
 const INK = '#14171A';
 
-/** Hands the coming alarms to the phone, and rings over everything while the app is open. */
+/** Schedules alarms on the device and shows the ringing screen while the app is open. */
 export function AlarmLayer() {
   const { data } = useAlarms();
   const [now, setNow] = useState(() => new Date());

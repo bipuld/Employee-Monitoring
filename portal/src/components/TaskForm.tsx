@@ -55,7 +55,7 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
   const ai = useAi()
   const [words, setWords] = useState('')
   const [thinking, setThinking] = useState('')
-  /** What the assistant understood goes into the form, where it can be changed before anything is sent. */
+  /** Fill the form with the assistant's suggestion, for review before saving. */
   function fill(d: Partial<TaskInput>) {
     const at = d.due_at ? new Date(d.due_at) : null
     setTitle(d.title ?? '')
@@ -94,7 +94,7 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
       alarm_before: day && time && alarm >= 0 ? alarm : null,
       private: to === 'me' && secret,
       desk: to === 'desk' ? desk : '',
-      // Someone at the desk may have taken it already. They keep it while the desk stays the same.
+      // Keep the current assignee unless the desk changed.
       assignee: to === 'me' ? user.id : to === 'person' ? +person : to === 'desk' && task?.desk === desk ? task.assignee : null,
       ...(to === 'group' && (everyone ? { everyone } : { people: some })),
       ...(!task && more.length ? { steps: more } : {}),

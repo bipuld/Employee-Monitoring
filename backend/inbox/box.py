@@ -1,4 +1,4 @@
-"""Reads and sends email through the company's own mail server (IMAP and SMTP). Nothing is copied here."""
+"""Mail client for company mailboxes (IMAP and SMTP). Emails are not stored."""
 import base64
 import imaplib
 import ipaddress
@@ -54,7 +54,7 @@ def unseal(secret):
 
 
 def hosts(company):
-    """Only known servers, or `mail.` before the company's own domain. Nobody can point this server at an address inside its network."""
+    """Only known mail servers or `mail.<domain>` are allowed, to prevent SSRF."""
     if company.mail_provider in HOSTS:
         return HOSTS[company.mail_provider]
     host = f"mail.{company.email_domain}"
@@ -108,7 +108,7 @@ def forget(user_id):
 
 @contextmanager
 def line_of(account):
-    """One connection for each person, used again for a few minutes: signing in takes a second or two each time."""
+    """Reuse one IMAP connection per user for a few minutes, since login is slow."""
     with _guard:
         line = _open.setdefault(account.user_id, _Line())
         idle = [k for k, v in _open.items() if v is not line and v.conn and time.monotonic() - v.used > KEEP]
@@ -187,7 +187,7 @@ def when(message):
 
 
 def rows_of(data):
-    """imaplib gives one flat list. Every email begins with its number."""
+    """Split imaplib's flat response into one part per email."""
     rows = []
     for part in data:
         meta, literal = part if isinstance(part, tuple) else (part, b"")
@@ -331,7 +331,7 @@ def mark(account, kind, uid, seen=None, star=None):
 
 
 def throw_away(account, uid, kind="inbox"):
-    """To the bin of the mailbox, where it can still be found."""
+    """Move an email to the trash folder."""
     with line_of(account) as conn:
         bin_ = folder(conn, "trash")
         enter(conn, kind, readonly=False)
@@ -387,7 +387,7 @@ def send(account, to, cc, subject, text, reply=None):
 
 
 def news(account):
-    """What came since the last look. The first look only remembers where the mailbox ends."""
+    """New emails since the last check. The first check only stores the position."""
     with line_of(account) as conn:
         enter(conn, "inbox")
         validity = int((conn.response("UIDVALIDITY")[1] or [b"0"])[0] or 0)

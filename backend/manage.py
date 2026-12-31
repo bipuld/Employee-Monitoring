@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def use_own_python():
-    """`python manage.py ...` also works when nobody has activated the virtual environment."""
+    """Re-run with the project's virtual environment if it is not activated."""
     venv = Path(__file__).resolve().parent / "venv"
     python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if sys.prefix != sys.base_prefix or not python.is_file() or os.environ.get("SMS_OWN_PYTHON"):

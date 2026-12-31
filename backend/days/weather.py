@@ -1,4 +1,4 @@
-"""The weather at the office, from the Norwegian Meteorological Institute (api.met.no).
+"""Office weather from the Norwegian Meteorological Institute (api.met.no).
 
 Free, also for a product that is sold, as long as it is named (licence CC BY 4.0) and not asked too often. So the
 server asks, at most once in half an hour for each place, and keeps the answer. It wants to know whom to contact
@@ -38,7 +38,7 @@ def ask(lat, lon):
 
 
 def series(lat, lon):
-    """The forecast by the hour. An old one is better than none for a few hours."""
+    """Hourly forecast, cached. Falls back to stale data if the service is down."""
     key = f"weather:{lat:.2f}:{lon:.2f}"
     now, kept = datetime.now().timestamp(), cache.get(key)
     if kept and now - kept["at"] < FRESH:

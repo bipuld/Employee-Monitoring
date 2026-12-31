@@ -1,10 +1,10 @@
-"""The task queue. See core/jobs.py for how work gets into it, and core/tasks.py for the work itself."""
+"""Celery app. Jobs are queued in core/jobs.py and implemented in core/tasks.py."""
 import os
 
 from celery import Celery
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
-app = Celery("karya")
+app = Celery("sms")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()

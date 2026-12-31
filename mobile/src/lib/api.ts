@@ -12,7 +12,7 @@ export const me = () => useSession.getState().user;
 let tokens: Tokens | null = null;
 let loading: Promise<void> | null = null;
 
-/** Safe to call many times. The buttons of an alarm call it when they start the app by themselves. */
+/** Idempotent. Also called by alarm actions that start the app in the background. */
 export function loadSession() {
   loading ??= (async () => {
     try {
@@ -22,7 +22,7 @@ export function loadSession() {
         useSession.setState({ user: JSON.parse(u) });
       }
     } catch {
-      // unreadable storage: the person signs in again
+      // storage is unreadable, so the user has to sign in again
     }
     useSession.setState({ ready: true });
   })();
@@ -44,7 +44,7 @@ export async function clearSession() {
 }
 export const refreshToken = () => tokens?.refresh;
 
-/** `status` 0: the server could not be reached. */
+/** API error. `status` is 0 when the server is unreachable. */
 export class ApiError extends Error {
   constructor(public status: number, public body: Record<string, unknown> = {}) {
     super(`API ${status}`);
@@ -87,7 +87,7 @@ async function send(path: string, { method = 'GET', body, raw, auth = true, wait
 }
 
 let refreshing: Promise<boolean> | null = null;
-/** One refresh at a time: each refresh token works only once. */
+/** Only one refresh at a time, because refresh tokens are single-use. */
 function refresh() {
   refreshing ??= (async () => {
     const used = tokens?.refresh;
@@ -121,8 +121,8 @@ export async function api<T = void>(path: string, options: Options = {}): Promis
   return body as T;
 }
 export const post = <T = void>(path: string, body?: unknown) => api<T>(path, { method: 'POST', body });
-/** Before signing in. */
+/** POST without authentication. */
 export const open = <T>(path: string, body?: unknown) => api<T>(path, { method: 'POST', body, auth: false });
 
-/** What someone signs in with: a phone number without spaces, or an email address. */
+/** Normalise a phone number or email address typed by the user. */
 export const account = (typed: string) => (typed.includes('@') ? typed.trim() : typed.replace(/[\s().-]/g, ''));

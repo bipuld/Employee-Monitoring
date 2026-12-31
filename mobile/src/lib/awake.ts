@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 const quiet = () => undefined;
 
-/** Keeps the screen on while something rings or a call runs. A browser may refuse, and that is fine. */
+/** Keep the screen on during alarms and calls. Failures are ignored. */
 export function useAwake(tag: string) {
   useEffect(() => {
     const on = activateKeepAwakeAsync(tag).then(() => true, () => false);

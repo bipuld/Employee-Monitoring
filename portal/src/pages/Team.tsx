@@ -12,7 +12,7 @@ import { ago } from '../lib/time'
 import type { Invitation, Person, Role } from '../lib/types'
 
 const useRoles = () => useQuery({ queryKey: ['options'], queryFn: () => api<{ email: boolean; roles: { value: Role; label: string }[] }>('/api/auth/options/') }).data
-/** The owner gives any role. An IT manager gives all but the two that manage. */
+/** Owners can assign any role, IT managers only non-manager roles. */
 const mayGive = (role: Role) => me()?.role === 'owner' || !['owner', 'it_manager'].includes(role)
 const fail = (e: unknown) => toast({ title: problem(e), tone: 'bad' })
 

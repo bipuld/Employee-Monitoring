@@ -1,4 +1,4 @@
-"""Settings. Everything that differs between machines comes from environment variables."""
+"""Django settings. Anything environment-specific is read from environment variables."""
 import os
 import re
 import sys
@@ -15,7 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 def load_env_file(path):
-    """backend/.env, for your own computer. Real environment variables win."""
+    """Load backend/.env for local development. Existing environment variables take precedence."""
     if not path.is_file() or "test" in sys.argv:
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -25,7 +25,7 @@ def load_env_file(path):
 
 
 def load_secret_files(folder):
-    """One file for each setting, named after it: Render's Secret Files and Docker secrets."""
+    """Load secrets mounted as files (Render Secret Files, Docker secrets), one file per setting."""
     try:
         files = [f for f in folder.iterdir() if re.fullmatch(r"[A-Z][A-Z0-9_]+", f.name) and f.is_file()]
     except OSError:
@@ -44,7 +44,7 @@ def load_secret_files(folder):
 if "test" not in sys.argv:
     load_secret_files(Path("/etc/secrets"))
 load_env_file(BASE_DIR / ".env")
-# On Windows, lets the database driver find the libraries that came with PostgreSQL.
+# Windows: add the PostgreSQL client libraries to PATH for the database driver.
 if os.environ.get("POSTGRES_BIN"):
     os.environ["PATH"] = os.environ["POSTGRES_BIN"] + os.pathsep + os.environ.get("PATH", "")
 
@@ -66,13 +66,13 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "*" if DEBUG else "")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
-# Render tells the server its own name.
+# Render provides the public hostname.
 if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
     ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
     CSRF_TRUSTED_ORIGINS.append("https://" + os.environ["RENDER_EXTERNAL_HOSTNAME"])
-# For free cloud databases, see core/rest.py.
+# Let free-tier databases go idle, see core/rest.py.
 DATABASE_RESTS = env_bool("DATABASE_RESTS")
-# On Render everything comes through Cloudflare, which writes the address of the visitor itself.
+# Render sits behind Cloudflare, which sets CF-Connecting-IP to the client address.
 BEHIND_CLOUDFLARE = env_bool("BEHIND_CLOUDFLARE", bool(os.environ.get("RENDER")))
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
 CORS_ALLOW_ALL_ORIGINS = DEBUG
@@ -163,7 +163,7 @@ if REDIS_URL:
 else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
-# Slow work, see core/jobs.py. With CELERY_BROKER_URL a separate worker has to run; without it, this process does it.
+# Celery, see core/jobs.py. Without CELERY_BROKER_URL the web process runs the jobs itself.
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "") or "memory://"
 CELERY_INSIDE = CELERY_BROKER_URL == "memory://" and "test" not in sys.argv
 CELERY_TASK_ALWAYS_EAGER = "test" in sys.argv
@@ -175,7 +175,7 @@ CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0, "interval_max": 0.2}
-# How often the inner queue is looked at. Redis tells the worker by itself.
+# Polling interval of the in-memory queue. Not used with Redis.
 CELERY_BROKER_TRANSPORT_OPTIONS = {"polling_interval": 0.1} if CELERY_BROKER_URL == "memory://" else {"socket_connect_timeout": 2, "visibility_timeout": 7200}
 CELERY_TIMEZONE = os.environ.get("TIME_ZONE", "Asia/Kathmandu")
 CELERY_BEAT_SCHEDULE = {
@@ -213,7 +213,7 @@ REST_FRAMEWORK = {
         "public": "60/min",
         "media": "600/hour",
             },
-    # How many proxies sit in front of the server, so rate limits see real clients.
+    # Number of trusted proxies, so rate limits apply to the real client address.
     "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "1" if BEHIND_CLOUDFLARE else "0")),
 }
 
@@ -241,7 +241,7 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-# The portal (`npm run build` in portal/), served from the same address.
+# Built portal (`npm run build` in portal/), served from the same origin.
 WEB_APP = Path(os.environ.get("WEB_APP", BASE_DIR.parent / "portal" / "dist"))
 if WEB_APP.is_dir():
     WHITENOISE_ROOT = WEB_APP
@@ -260,13 +260,13 @@ TURN_URL = os.environ.get("TURN_URL", "")
 TURN_SECRET = os.environ.get("TURN_SECRET", "")
 
 # Optional: password reset codes by text message (sparrowsms.com). Without it the office
-# gives drivers a code in the app, and everyone can use an authenticator app.
+# can hand out a code, and everyone can use an authenticator app.
 SPARROW_SMS_TOKEN = os.environ.get("SPARROW_SMS_TOKEN", "")
-# This server's address, for the pictures in emails. Render says it by itself.
+# Public base URL, used for images in emails. Set automatically on Render.
 PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL", "")).rstrip("/")
-# Where staff download the Android app. Written in every invitation; empty leaves it out.
+# Download URL of the Android app, included in invitation emails. Leave empty to omit it.
 APP_DOWNLOAD_URL = os.environ.get("APP_DOWNLOAD_URL", "").strip()
-# Email, see core/mail.py. For Gmail: your address and an app password, never the normal one.
+# Email, see core/mail.py. Gmail requires an app password.
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_USE_SSL = EMAIL_PORT == 465
@@ -275,22 +275,22 @@ EMAIL_TIMEOUT = 12
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").replace(" ", "")  # Google shows it in four groups
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
-DEFAULT_FROM_EMAIL = f"Staff Management System <{os.environ.get('EMAIL_FROM', '').strip() or EMAIL_HOST_USER or 'karya@localhost'}>"
-# Text messages outside Nepal, through twilio.com.
-# The assistant (work/ai.py). The key itself, ANTHROPIC_API_KEY, is read by Anthropic's library.
+DEFAULT_FROM_EMAIL = f"Staff Management System <{os.environ.get('EMAIL_FROM', '').strip() or EMAIL_HOST_USER or 'sms@localhost'}>"
+# SMS outside Nepal, via Twilio.
+# Assistant (work/ai.py). The client library reads the API key from the environment.
 AI_MODEL = os.environ.get("AI_MODEL", "").strip() or "claude-opus-5-6"
 AI_ENABLED = env_bool("AI_ENABLED")
-# Encrypts the passwords of connected mailboxes. Empty: made from SECRET_KEY. Another key means everyone connects again.
+# Encrypts stored mailbox passwords. Derived from SECRET_KEY if empty. Changing it invalidates saved mailboxes.
 MAILBOX_KEY = os.environ.get("MAILBOX_KEY", "")
 TWILIO_SID = os.environ.get("TWILIO_SID", "")
 TWILIO_TOKEN = os.environ.get("TWILIO_TOKEN", "")
 TWILIO_FROM = os.environ.get("TWILIO_FROM", "")
 SPARROW_SMS_FROM = os.environ.get("SPARROW_SMS_FROM", "")
 
-# Whom the weather service may write to about this server, an email or a web page. Optional. See days/weather.py.
+# Optional contact (email or URL) sent to the weather API, see days/weather.py.
 WEATHER_CONTACT = os.environ.get("WEATHER_CONTACT", "").strip()
 
-# The country of a new company that does not choose one: NP or US.
+# Default country for new companies: NP or US.
 DEFAULT_COUNTRY = os.environ.get("DEFAULT_COUNTRY", "NP")
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -300,7 +300,7 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "3600"))
 
-# The control panel at /admin/. Its first page is core/panel.py.
+# Admin site theme. The dashboard is in core/panel.py.
 def _go(title, icon, name, badge=None):
     entry = {"title": title, "icon": icon, "link": reverse_lazy(f"admin:{name}")}
     return {**entry, "badge": f"core.panel.{badge}", "badge_variant": "danger"} if badge else entry

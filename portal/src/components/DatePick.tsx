@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { LAST, MONTHS, MONTHS_NE, digits, monthLength, toAd, toBs } from '../lib/bs'
 
-/** One day, chosen in either calendar. Both always show the same day. */
+/** Date picker for both calendars, kept in sync. */
 export function DatePick({ value, onChange, name, nepali = true, from = 2000 }: { value: string; onChange: (iso: string) => void; name: string; nepali?: boolean; from?: number }) {
   const [typed, setTyped] = useState(value)
   const [last, setLast] = useState(value)

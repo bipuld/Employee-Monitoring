@@ -1,6 +1,6 @@
-// One call page for browsers and for the phone apps, which show it inside the app.
-// Sound and picture go straight between the people, encrypted by WebRTC: in a group,
-// everyone is connected to everyone else, and the server only introduces them.
+// Call page, used by the portal and embedded in the phone app.
+// Media goes peer to peer over WebRTC. Group calls use a full mesh,
+// and the server only handles signalling.
 const callId = JSON.parse(document.getElementById("call").textContent);
 const $ = id => document.getElementById(id);
 const app = window.ReactNativeWebView;
@@ -11,12 +11,12 @@ const page = Math.random().toString(36).slice(2); // tells an app that was opene
 let setup, text = {}, ws, stream, facing = "user", started, timer, closed = false;
 
 const state = s => { $("state").textContent = s || ""; };
-// In the phone app the app itself holds the connection to the server, so this page needs no network of its own.
+// In the phone app, signalling goes through the native side instead of a WebSocket here.
 const send = m => app ? app.postMessage(JSON.stringify({ call: "signal", data: { ...m, page } })) : ws && ws.readyState === 1 && ws.send(JSON.stringify({ ...m, page }));
-// Goes to the server's own log during development, so a failed call can be understood. Never sound, picture or words.
+// Debug log for development. Never contains media or messages.
 const note = what => send({ kind: "log", what });
 
-// HD where the camera and network allow it. WebRTC lowers it by itself on a weak network.
+// Prefer HD. WebRTC reduces the quality on slow networks.
 const CAMERA = () => ({ facingMode: facing, width: { ideal: setup.group ? 960 : 1280 }, height: { ideal: setup.group ? 540 : 720 }, frameRate: { ideal: 30, max: 30 } });
 
 async function media(video) {
@@ -54,8 +54,8 @@ async function start(s) {
   join(s.ticket);
 }
 
-// Joins the exchange of connection details, and again after a lost connection, with a fresh ticket.
-// The server then says hello to the others in our name, and they answer.
+// Join signalling, also used to reconnect with a new ticket.
+// The server announces us to the other participants.
 function join(ticket) {
   if (closed) return;
   if (app) return app.postMessage(JSON.stringify({ call: "join", ticket }));
@@ -71,12 +71,12 @@ function joined() {
 }
 const lost = () => { if (!closed) setTimeout(() => closed || report("ticket"), 1500); };
 
-// --- One connection for each other person ---
+// --- Peer connections ---
 
 function meet(who) {
   let p = peers.get(who.id);
   if (p) return p;
-  // Of each two people the one with the higher number waits for the other's offer, so they never talk over each other.
+  // The peer with the higher id waits for the offer, which avoids glare.
   p = { who, waits: setup.me.id > who.id, queue: Promise.resolve(), making: false, lost: 0, all: 0, con: Math.random().toString(36).slice(2) };
   const pc = p.pc = new RTCPeerConnection({ iceServers: setup.ice, iceCandidatePoolSize: 1, bundlePolicy: "max-bundle" });
   stream.getTracks().forEach(t => pc.addTrack(t, stream));
@@ -109,7 +109,7 @@ function part(p) {
   if (!peers.size) { clearInterval(timer); state(setup.group ? text.waiting : text.again); }
 }
 function arrange() {
-  // In a group this person's own picture is one of the squares.
+  // In group calls the local video is one of the tiles.
   if (setup.group) $("grid").append($("me"));
   $("grid").dataset.n = Math.min(peers.size + (setup.group && !$("me").hidden ? 1 : 0), 9);
   $("alone").hidden = setup.group || peers.size > 0;
@@ -122,7 +122,7 @@ async function offer(p) {
   if (["disconnected", "failed"].includes(p.pc.connectionState)) p.pc.restartIce();
   try { await p.pc.setLocalDescription(); send({ kind: "offer", to: p.who.id, con: p.con, sdp: p.pc.localDescription }); } finally { p.making = false; }
 }
-// Chrome otherwise starts with a very small picture and takes long to improve it.
+// Raise Chrome's low initial video bitrate.
 const sharper = d => ({ type: d.type, sdp: d.sdp.replace(/a=rtpmap:(\d+) VP8\/90000\r\n/g, (line, id) => `${line}a=fmtp:${id} x-google-start-bitrate=${setup.group ? 400 : 800}\r\n`) });
 
 function signal(m) {
@@ -137,7 +137,7 @@ function signal(m) {
     if (p.pc.connectionState !== "connected") setTimeout(() => p.gone && peers.get(m.from.id) === p && setup.group && part(p), 8000);
     return;
   }
-  // The other side began again: a new page, or a new connection on it. Then so do we.
+  // The peer restarted its session, so reset ours too.
   if (p && ((m.page && p.page && p.page !== m.page) || (m.kind === "offer" && p.heard && p.heard !== m.con))) { part(p); p = null; }
   p ??= meet(m.from);
   if (m.page) p.page = m.page;
@@ -149,7 +149,7 @@ function signal(m) {
 async function handle(p, m) {
   const { pc } = p, to = p.who.id;
   if (m.kind === "hello") {
-    // A page that was opened again knows nothing of the old connection, so both start afresh.
+    // A reloaded page has no previous state, so renegotiate from scratch.
     if (["failed", "closed"].includes(pc.connectionState)) pc.restartIce();
     return p.waits ? (m.to ? undefined : send({ kind: "hello", to })) : offer(p);
   }
@@ -158,7 +158,7 @@ async function handle(p, m) {
   if (m.kind === "ice" && m.candidate) await pc.addIceCandidate(m.candidate).catch(() => {});
 }
 
-// Voice first: it gets through even when the picture has to wait. The more people, the smaller each picture.
+// Prioritise audio, and lower the video quality as the group grows.
 function quality() {
   const n = peers.size, rate = n < 2 ? 2500000 : n < 3 ? 900000 : n < 5 ? 450000 : 250000, scale = n < 2 ? 1 : n < 3 ? 1.25 : n < 5 ? 2 : 3;
   for (const { pc } of peers.values()) for (const s of pc.getSenders()) {
@@ -170,7 +170,7 @@ function quality() {
     s.setParameters(p).catch(() => {});
   }
 }
-// Who is speaking, and many lost packets: say so, so people know why the picture suffers.
+// Show the active speaker and warn about packet loss.
 let weak = false, round = 0;
 async function watch() {
   const check = ++round % 5 === 0;
@@ -191,10 +191,10 @@ async function watch() {
 setInterval(watch, 800);
 
 const tick = () => { const s = Math.floor((Date.now() - started) / 1000); state(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}${setup.group ? `  ${text.people.replace("{n}", peers.size + 1)}` : ""}${weak ? `  ${text.weak}` : ""}`); };
-// A photo instead of a black square: camera off, nothing arriving, or a picture that stands still.
+// Show the profile photo when there is no live video.
 function faces(p) { p.face.hidden = !p.dark && !p.still && p.video.srcObject.getVideoTracks().some(t => !t.muted); }
 const camera = to => { const v = stream && stream.getVideoTracks()[0]; send({ kind: "cam", on: !!(v && v.enabled), ...(to && { to }) }); };
-// Phones sometimes lose the picture when the window changes its size or the app was away. Shown afresh, it is back.
+// Reattach the video after a resize or resume, since some phones lose it.
 function revive(p) { const s = p.video.srcObject; p.video.srcObject = null; p.video.srcObject = s; p.video.play().catch(() => {}); }
 let sizing;
 window.addEventListener("resize", () => { clearTimeout(sizing); sizing = setTimeout(() => peers.forEach(revive), 250); });
@@ -222,7 +222,7 @@ function buttons() {
 }
 $("mic").onclick = () => { const [a] = stream ? stream.getAudioTracks() : []; if (a) { a.enabled = !a.enabled; buttons(); } };
 async function newCamera() {
-  // Phones open one camera at a time, so the old one is let go first.
+  // Phones allow one open camera, so release the current one first.
   stream.getVideoTracks().forEach(t => { t.stop(); stream.removeTrack(t); });
   const v = (await navigator.mediaDevices.getUserMedia({ video: CAMERA() })).getVideoTracks()[0];
   v.contentHint = "motion";
@@ -250,14 +250,14 @@ function stop() {
 }
 $("end").onclick = () => { stop(); report("end"); };
 window.addEventListener("pagehide", stop);
-// The app hands over the ticket after the page has loaded, so it never appears in an address.
+// The ticket is passed after loading, so it never appears in a URL.
 window.addEventListener("message", e => {
   if (!app && e.source !== window.parent) return;
   const d = typeof e.data === "string" ? (() => { try { return JSON.parse(e.data); } catch { return null; } })() : e.data;
-  if (d && d.karyaCall) start(d.karyaCall);
-  if (d && d.karyaTicket) join(d.karyaTicket);
+  if (d && d.smsCall) start(d.smsCall);
+  if (d && d.smsTicket) join(d.smsTicket);
 });
-// Another network, such as from Wi-Fi to mobile data: find a new path at once.
+// Restart ICE when the network changes.
 window.addEventListener("online", () => peers.forEach(offer));
-Object.assign(window, { karyaStart: start, karyaOpen: () => stream && joined(), karyaSignal: signal, karyaLost: lost, karyaTicket: join });
+Object.assign(window, { smsStart: start, smsOpen: () => stream && joined(), smsSignal: signal, smsLost: lost, smsTicket: join });
 report("ready");

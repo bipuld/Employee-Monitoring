@@ -13,7 +13,7 @@ from .models import Call, Company, Invitation, Message, User
 
 R = User.Role
 PASSWORD = "a-long-pass-1"
-MAIL = {"EMAIL_HOST_USER": "karya@example.com", "EMAIL_HOST_PASSWORD": "x", "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend"}
+MAIL = {"EMAIL_HOST_USER": "sms@example.com", "EMAIL_HOST_PASSWORD": "x", "EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend"}
 
 
 def team(self):
@@ -35,6 +35,12 @@ def as_(user=None):
 
 class Accounts(APITestCase):
     setUp = team
+
+    def test_register_accepts_an_unknown_time_zone(self):
+        for n, zone, saved in [(1, "Etc/Unknown", ""), (2, "Asia/Katmandu", "Asia/Katmandu")]:
+            data = {"company_name": f"Zone {n}", "name": "Maya", "username": f"maya{n}", "phone": f"98410000{n:02}", "email": f"maya{n}@newco.com", "password": PASSWORD, "time_zone": zone}
+            self.assertEqual(as_().post("/api/auth/register/", data, format="json").status_code, 201)
+            self.assertEqual(User.objects.get(username=f"maya{n}").company.time_zone, saved)
 
     def test_register_makes_the_owner(self):
         r = as_().post("/api/auth/register/", {"company_name": "New Co", "name": "Maya", "username": "Maya.K", "phone": "98-4100-0000", "email": "maya@newco.com", "password": PASSWORD}, format="json")

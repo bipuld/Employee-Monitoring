@@ -4,7 +4,7 @@ from django.utils import timezone
 
 @shared_task
 def look():
-    """Every two minutes, see CELERY_BEAT_SCHEDULE. Each mailbox on its own, so a slow one does not hold up the others."""
+    """Runs every two minutes (CELERY_BEAT_SCHEDULE). One job per mailbox, so slow ones do not block others."""
     from core import jobs, rest
 
     from .models import MailAccount

@@ -2,11 +2,11 @@ import { create } from 'zustand'
 
 type Name = 'alarm' | 'ring' | 'calling' | 'notice' | 'note_drop' | 'sent'
 
-/** `blocked`: the browser wants a click on the page before it lets anything sound. */
-export const useSound = create<{ blocked: boolean; quiet: boolean }>(() => ({ blocked: false, quiet: localStorage.getItem('karya-quiet') === '1' }))
-/** Switches off the small sounds. Alarms and calls always ring. */
+/** `blocked` is true until the browser allows audio after an interaction. */
+export const useSound = create<{ blocked: boolean; quiet: boolean }>(() => ({ blocked: false, quiet: localStorage.getItem('sms-quiet') === '1' }))
+/** Mute message sounds. Alarms and calls are not affected. */
 export function setQuiet(quiet: boolean) {
-  localStorage.setItem('karya-quiet', quiet ? '1' : '0')
+  localStorage.setItem('sms-quiet', quiet ? '1' : '0')
   useSound.setState({ quiet })
 }
 
@@ -41,7 +41,7 @@ export function play(name: Name, volume = 0.6) {
   Object.assign(audio(name), { loop: false, volume, currentTime: 0 })
   void start(name)
 }
-// Any click is enough for the browser to let a waiting alarm sound.
+// Resume blocked audio on the first interaction.
 for (const kind of ['pointerdown', 'keydown'])
   window.addEventListener(kind, () => {
     if (useSound.getState().blocked) looping.forEach((name) => void start(name))

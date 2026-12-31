@@ -13,7 +13,7 @@ export interface User {
   manages: boolean
   language: 'en' | 'ne'
   username: string | null
-  /** The username of an owner, the email address of everyone else. */
+  /** Username for owners, email for everyone else. */
   signs_in_with: string
   company_name: string
   company_logo: string
@@ -48,7 +48,7 @@ export interface Task {
   steps_done: number
   comments_all: number
   may_edit: boolean
-  /** A task for several people. Everyone has a part of their own. */
+  /** Group task with one part per member. */
   group: boolean
   everyone: boolean
   part_of: number | null
@@ -91,7 +91,7 @@ export interface TaskInput {
   everyone?: boolean
   steps?: string[]
 }
-/** What the assistant made of a sentence. Nothing is saved yet. */
+/** Unsaved task suggestion from the assistant. */
 export interface Draft { title: string; notes: string; steps: string[]; priority: number; due_at: string | null; alarm_before: number | null; people: number[]; everyone: boolean; desk: string }
 
 export interface MailState { domain: string; provider: string; address: string; connected: boolean; broken: boolean; checked_at: string | null }
@@ -152,11 +152,11 @@ export interface Notice {
   read_at: string | null
 }
 
-/** A date in both calendars. `ad` is 2026-12-31, the rest is Bikram Sambat. */
+/** A date in both calendars. `ad` is an ISO date, the other fields are Bikram Sambat. */
 export interface BsDay { ad: string; year: number; month: number; day: number; day_ne: string; year_ne: string; month_name: string; month_name_ne: string; weekday: number; weekday_ne: string; tithi: number; tithi_name: string; tithi_name_ne: string }
 export type EntryKind = 'office' | 'meeting' | 'trip' | 'birthday' | 'holiday' | 'other'
 export interface EntryInput { title: string; notes: string; kind: EntryKind; date: string; days: number; time: string | null; yearly: '' | 'bs' | 'ad'; everyone: boolean; remind: number[] }
-/** A festival, or an event that someone wrote down. */
+/** Festival or company event. */
 export interface Happening extends Omit<EntryInput, 'kind'> {
   key: string
   id: number | null

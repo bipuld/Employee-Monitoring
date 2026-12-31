@@ -1,4 +1,4 @@
-"""The calendar, its events, and the weather at the office."""
+"""Calendar, events and office weather API."""
 from datetime import date, timedelta
 
 from django.http import Http404
@@ -39,7 +39,7 @@ def iso(text, name="date"):
 
 
 def about(day):
-    """One date in both calendars."""
+    """A date in both calendars."""
     y, m, d = bs.to_bs(day)
     n = sky.tithi(day)
     name, name_ne = sky.tithi_name(n)
@@ -50,7 +50,7 @@ def about(day):
 
 
 class CalendarView(APIView):
-    """One month. `system=bs` (the usual in Nepal) or `system=ad`, with `year` and `month` in it."""
+    """Calendar month. `system` is `bs` or `ad`, with matching `year` and `month`."""
 
     permission_classes = [IsMember]
 
@@ -85,7 +85,7 @@ class CalendarView(APIView):
 
 
 class SoonView(APIView):
-    """Today in both calendars, and what comes next."""
+    """Today in both calendars and upcoming events."""
 
     permission_classes = [IsMember]
 
@@ -97,7 +97,7 @@ class SoonView(APIView):
 
 
 class ConvertView(APIView):
-    """`?ad=2027-01-15` or `?bs=2083-10-01`."""
+    """Convert a date: `?ad=2027-01-15` or `?bs=2083-10-01`."""
 
     permission_classes = [IsMember]
 
@@ -178,7 +178,7 @@ class EntryView(APIView):
 
 
 class FestivalsView(APIView):
-    """What this company changed, so that a hidden festival can be found again."""
+    """List the festival overrides of the company."""
 
     permission_classes = [IsManager]
 
@@ -193,7 +193,7 @@ class FestivalsView(APIView):
 
 
 class FestivalView(APIView):
-    """The date of a festival that the government moved. `date` empty: this company does not keep it. DELETE takes the change back."""
+    """Override a festival date. An empty `date` hides the festival, DELETE removes the override."""
 
     permission_classes = [IsManager]
 

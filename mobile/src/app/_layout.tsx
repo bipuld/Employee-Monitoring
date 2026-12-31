@@ -24,7 +24,7 @@ import type { User } from '@/lib/types';
 
 void SplashScreen.preventAutoHideAsync();
 
-/** Inside the data provider, so live news can reach what is on screen. */
+/** Rendered inside the query provider, so live updates can refresh the cache. */
 function SignedIn({ id }: { id: number }) {
   useLive(id);
   useEffect(() => {
@@ -40,7 +40,7 @@ function SignedIn({ id }: { id: number }) {
   );
 }
 
-/** A page opened by its address still has the main screens behind it, so there is a way back. */
+/** Keeps the tabs behind deep-linked screens, so Back works. */
 export const unstable_settings = { anchor: '(tabs)' };
 
 export default function Root() {

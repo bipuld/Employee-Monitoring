@@ -10,7 +10,7 @@ from .models import Entry, Moved
 
 @admin.register(Entry)
 class EntryAdmin(ModelAdmin):
-    """Events for all staff. What someone keeps for themselves is not shown here."""
+    """Company events. Personal events are not listed."""
 
     list_display = ["title", "kind", "nepali", "date", "time", "yearly", "company", "created_by"]
     list_filter = ["kind", "yearly", "company"]
@@ -55,7 +55,7 @@ class EntryAdmin(ModelAdmin):
 
 
 def names():
-    """Every festival once, by its key."""
+    """Festival choices by key."""
     return {f["key"]: f'{f["title"]} ({f["title_ne"]})' for f in festivals.of_year(max(festivals.LISTED))}
 
 

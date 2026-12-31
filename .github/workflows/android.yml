@@ -32,7 +32,7 @@ jobs:
           fi
           case "$EXPO_PUBLIC_API_URL" in https://*) ;; *) echo "::error::API_URL must start with https://"; exit 1;; esac
           # People type their passwords into this app, so it must never be tied to a stranger's address.
-          for i in $(seq 12); do curl -sL --max-time 60 "${EXPO_PUBLIC_API_URL%/}/healthz" | grep -q '"app": "karya"' && exit 0; sleep 10; done
+          for i in $(seq 12); do curl -sL --max-time 60 "${EXPO_PUBLIC_API_URL%/}/healthz" | grep -q '"app": "sms"' && exit 0; sleep 10; done
           echo "::error title=Wrong address::Staff Management System does not answer at API_URL."
           exit 1
       - uses: actions/setup-node@v7

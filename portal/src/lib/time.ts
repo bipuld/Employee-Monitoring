@@ -3,7 +3,7 @@ export const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes())
 export const daysFromToday = (d: Date) => Math.round((startOfDay(d).getTime() - startOfDay(new Date()).getTime()) / DAY)
 
-/** A task for a day, without an hour, is due in its last minute. */
+/** Tasks without a time are due at the end of the day. */
 export const anyTime = (d: Date) => d.getHours() === 23 && d.getMinutes() === 59
 export const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
@@ -35,8 +35,8 @@ export const timeOf = (d: Date) => (anyTime(d) ? '' : `${two(d.getHours())}:${tw
 
 const WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 /**
- * Reads a day and an hour out of what someone writes: "Call the airline tomorrow 5pm".
- * Without either, `due` is null and the words stay as they are.
+ * Parse a date and time from text, such as "Call the airline tomorrow 5pm".
+ * If neither is found, `due` is null and the text is unchanged.
  */
 export function readWhen(text: string, now = new Date()): { title: string; due: Date | null; timed: boolean } {
   let rest = ` ${text} `

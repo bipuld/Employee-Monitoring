@@ -45,7 +45,7 @@ export function Calendar() {
     const iso = edge.toISOString().slice(0, 10)
     const e = toBs(iso)
     if (!e || iso < '1944-02' || iso > '2034-01-31') return
-    // Backwards lands on the last day of the month before; the first is nicer to start from.
+    // Start from the first day of the month in both directions.
     const first = new Date(edge)
     first.setUTCDate(edge.getUTCDate() - (n > 0 ? 0 : (system === 'bs' ? e.day : edge.getUTCDate()) - 1))
     choose(first.toISOString().slice(0, 10))

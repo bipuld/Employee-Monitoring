@@ -10,7 +10,7 @@ import { newTask, toast } from '../lib/store'
 import { addDays, anyTime, daysFromToday, isoDay, startOfDay } from '../lib/time'
 import type { Task } from '../lib/types'
 
-/** Sunday in Nepal and the United States, Monday elsewhere, as on the server. */
+/** First day of the week: Sunday in Nepal and the US, Monday elsewhere. */
 function firstOfWeek(d: Date, country: string) {
   const back = country === 'NP' || country === 'US' ? d.getDay() : (d.getDay() + 6) % 7
   return addDays(startOfDay(d), -back)

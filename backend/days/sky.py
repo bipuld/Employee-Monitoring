@@ -1,4 +1,4 @@
-"""Sunrise, sunset and the day of the moon (tithi), which decide most festivals. Calculated here, nothing is asked."""
+"""Sunrise, sunset and lunar day (tithi) calculations used for the festivals."""
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 
@@ -20,13 +20,13 @@ def _moment(t, zone=NEPAL):
 
 
 def tithi_at(moment):
-    """1 to 30. 15 is the full moon, 30 the new moon."""
+    """Tithi from 1 to 30, where 15 is the full moon and 30 the new moon."""
     return int(sky.MoonPhase(_time(moment)) // 12) + 1
 
 
 @lru_cache(4096)
 def sun(day, rises=True, place=None, zone=NEPAL):
-    """When the sun rises or sets, or None near the poles."""
+    """Time of sunrise or sunset, or None if it does not occur."""
     where = sky.Observer(place[0], place[1], 0) if place else KATHMANDU
     found = sky.SearchRiseSet(sky.Body.Sun, where, sky.Direction.Rise if rises else sky.Direction.Set, _time(datetime(day.year, day.month, day.day, tzinfo=zone)), 1)
     return _moment(found, zone) if found else None
@@ -43,7 +43,7 @@ def moment_of(day, when):
 
 @lru_cache(4096)
 def tithi(day):
-    """The tithi of a day is the one at sunrise."""
+    """Tithi of a day, taken at sunrise."""
     return tithi_at(sun(day))
 
 
@@ -55,7 +55,7 @@ def tithi_name(n):
 
 
 def _sign(t):
-    """The sign of the zodiac the sun is in, counted from the stars as Indian and Nepali calendars do. 0 is Mesh."""
+    """Sidereal zodiac sign of the sun. 0 is Mesh."""
     tilt = 23.853 + 0.013969 * (t.Utc().year + t.Utc().month / 12 - 2000)
     return int(((sky.SunPosition(t).elon - tilt) % 360) // 30)
 
@@ -77,7 +77,7 @@ def moons(year):
 
 
 def festival_day(start, end, n, when):
-    """The day on which tithi n is there at the given moment. If it is never, the day in which it begins."""
+    """Day on which tithi n is present at the given moment, or the day it starts."""
     guess = (start + timedelta(days=(n - 1) * 0.984)).date()
     for step in range(-2, 4):
         day = guess + timedelta(days=step)

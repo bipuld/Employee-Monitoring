@@ -27,7 +27,7 @@ import { Week } from './pages/Week'
 
 const OneTask = () => <Navigate to={`/tasks?task=${useParams().id}`} replace />
 
-// Nothing of the last person stays for the next one at this computer.
+// Clear cached data when the user changes.
 useSession.subscribe((s, old) => s.user?.id !== old.user?.id && cache.clear())
 
 function App() {

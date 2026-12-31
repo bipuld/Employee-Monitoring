@@ -10,7 +10,7 @@ from .models import MailAccount
 
 @admin.register(MailAccount)
 class MailAccountAdmin(ReadOnly, ModelAdmin):
-    """Who has connected a mailbox. Nobody can open it from here, and the saved password is never shown."""
+    """Connected mailboxes, status only. Passwords are never shown."""
 
     list_display = ["user", "address", "state", "checked_at", "created_at"]
     list_select_related = ["user"]

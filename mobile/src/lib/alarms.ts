@@ -12,16 +12,16 @@ import type { Task } from './types';
  * goes on until someone answers. iPhones allow an app only notifications with a sound, so there
  * each alarm knocks three times, a minute apart.
  */
-const CHANNEL = 'karya-alarm';
+const CHANNEL = 'sms-alarm';
 const GIVE_UP = 10 * 60000; // as on the server
 const native = Platform.OS !== 'web';
 const nameOf = (id: number) => `alarm-${id}`;
 const load = () => import('expo-notifications');
 
 interface Bell { id: number; title: string; at: number }
-/** What the phone has been told already, so that nothing is set twice. */
+/** Alarms already scheduled on the device. */
 let known: Record<string, string> = {};
-/** Answers the server has not heard yet. */
+/** Snooze and stop actions waiting to be synced. */
 interface Answer { task: number; minutes: number; at: number }
 let answers: Answer[] = [];
 let read: Promise<void> | null = null;
@@ -33,7 +33,7 @@ const recall = () =>
   })().catch(() => undefined));
 const keep = () => Promise.all([AsyncStorage.setItem('alarms', JSON.stringify(known)), AsyncStorage.setItem('alarm-answers', JSON.stringify(answers))]).catch(() => undefined);
 
-// --- Setting and removing on the phone ---
+// --- Scheduling ---
 
 async function set({ id, title, at }: Bell) {
   if (kit) {
@@ -75,7 +75,7 @@ async function unset(name: string) {
 }
 
 let work: Promise<unknown> = Promise.resolve();
-/** One change at a time, or an old list could undo a newer one. */
+/** Runs changes sequentially, so an older list cannot overwrite a newer one. */
 function inTurn(job: () => Promise<unknown>) {
   if (!native) return Promise.resolve();
   const next = work.then(job, job).catch(() => undefined);
@@ -83,7 +83,7 @@ function inTurn(job: () => Promise<unknown>) {
   return next;
 }
 
-/** Makes the phone's alarms the same as this list from the server. */
+/** Sync the scheduled alarms with the list from the server. */
 export const setAlarms = (tasks: Task[]) =>
   inTurn(async () => {
     await recall();
@@ -92,12 +92,12 @@ export const setAlarms = (tasks: Task[]) =>
     for (const t of tasks) if (t.alarm === 'set' && t.alarm_at && +new Date(t.alarm_at) > Date.now() && !waiting.has(t.id)) wanted[nameOf(t.id)] = { id: t.id, title: t.title, at: +new Date(t.alarm_at) };
     for (const name of Object.keys(known)) {
       if (wanted[name] || waiting.has(Number(name.slice(6)))) continue;
-      // One that rings now goes on, until the server says that it is over.
+      // Keep a ringing alarm until the server reports that it has ended.
       if (tasks.some((t) => nameOf(t.id) === name && t.alarm !== 'off')) continue;
       await unset(name);
       delete known[name];
     }
-    // iPhones keep at most 64 notifications, and each alarm uses three.
+    // iOS allows 64 pending notifications, and each alarm uses three.
     for (const [name, bell] of Object.entries(wanted).sort(([, a], [, b]) => a.at - b.at).slice(0, 20)) {
       const mark = `${bell.at} ${bell.title}`;
       if (known[name] === mark) continue;
@@ -108,7 +108,7 @@ export const setAlarms = (tasks: Task[]) =>
     await keep();
   });
 
-/** After signing out: a shared phone does not ring for the person before. */
+/** Cancel all alarms on sign-out. */
 export const clearAlarms = () =>
   inTurn(async () => {
     await recall();
@@ -118,12 +118,12 @@ export const clearAlarms = () =>
     await keep();
   });
 
-/** The app is open and rings by itself. */
+/** Dismiss the system notification, since the open app rings itself. */
 export const quietBell = (task: number) => inTurn(() => unset(nameOf(task)));
 
-// --- Answers: Stop, or Snooze for some minutes ---
+// --- Stop and snooze ---
 
-/** Works at once and without internet. The server, and so everyone's other devices, hear of it as soon as possible. */
+/** Applies immediately, also offline. Synced to the server when possible. */
 export async function answerAlarm(task: { id: number; title: string }, minutes: number) {
   await recall();
   answers = [...answers.filter((a) => a.task !== task.id), { task: task.id, minutes, at: Date.now() }];
@@ -147,7 +147,7 @@ export function sendAnswers() {
     for (const a of [...answers]) {
       if (!me()) return;
       try {
-        // Late news of a snooze: only what is left of it counts.
+        // Synced late, so send only the remaining snooze time.
         const left = Math.ceil((a.at + a.minutes * 60000 - Date.now()) / 60000);
         if (a.minutes && left > 0) await post(`/api/tasks/${a.task}/snooze/`, { minutes: left });
         else await post(`/api/tasks/${a.task}/stop/`);
@@ -163,7 +163,7 @@ export function sendAnswers() {
   return sending;
 }
 
-// --- The buttons of the notification ---
+// --- Notification actions ---
 
 let open: (task: number) => void = () => undefined;
 export const setOpenTask = (f: typeof open) => {
@@ -185,10 +185,10 @@ if (kit)
     kit.default.onBackgroundEvent(onEvent);
     kit.default.onForegroundEvent((e) => void onEvent(e));
   } catch {
-    // the simple notifications go on
+    // fall back to plain notifications
   }
 
-/** Whether Android lets this app ring on the minute. Some phones ask the person for that. */
+/** Whether the exact alarm permission is granted. */
 export async function mayRing() {
   if (!kit) return true;
   const { android } = await kit.default.getNotificationSettings();

@@ -4,7 +4,7 @@ from core.models import User
 
 
 class MailAccount(models.Model):
-    """The company mailbox of one person. No email is stored here, and nobody else, not even the owner, can open it."""
+    """Mailbox credentials of a user. Emails are not stored and nobody else has access."""
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="mailbox")
     address = models.EmailField()

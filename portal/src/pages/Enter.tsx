@@ -171,7 +171,7 @@ export function Join() {
   )
 }
 
-/** After joining, and from the settings: how to get the app on a phone. */
+/** App download page, shown after joining and linked from the settings. */
 export function Welcome() {
   const user = useSession((s) => s.user)!
   const navigate = useNavigate()

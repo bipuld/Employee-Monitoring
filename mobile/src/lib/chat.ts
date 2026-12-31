@@ -15,7 +15,7 @@ type Pages = InfiniteData<Part, number>;
 interface Chats { unread: number; chats: Chat[] }
 
 export const useChats = () => useQuery({ queryKey: ['chats'], queryFn: () => api<Chats>('/api/chats/') });
-/** The conversation on screen, so its new messages need no pop-up. */
+/** The open conversation, whose messages do not trigger a toast. */
 export const open: { chat: string | null } = { chat: null };
 export const reading = (chat: string) => open.chat === chat && AppState.currentState === 'active';
 
@@ -78,7 +78,7 @@ export async function react(m: ChatMessage, sign: string) {
   }
 }
 
-/** One after another, so messages arrive in the order they were written. */
+/** Send sequentially to preserve the message order. */
 let line: Promise<unknown> = Promise.resolve();
 function inOrder<T>(work: () => Promise<T>) {
   const next = line.then(work, work);

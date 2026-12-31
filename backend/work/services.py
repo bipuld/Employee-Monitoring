@@ -1,4 +1,4 @@
-"""The rules for tasks: who hears of what, when an alarm rings, and what comes after a repeating task."""
+"""Task business logic: notifications, alarms, repeats and group tasks."""
 import calendar
 from datetime import datetime, time, timedelta
 
@@ -21,7 +21,7 @@ A, S = Task.Alarm, Task.Status
 
 
 def audience(task):
-    """Everyone who may see the task."""
+    """Users who can see the task."""
     people = User.objects.filter(company=task.company_id, is_active=True)
     if task.private:
         return list(people.filter(pk=task.created_by_id))
@@ -29,13 +29,13 @@ def audience(task):
 
 
 def show(task, also=(), gone=False):
-    """Every open app that shows the task gets the news. `also`: ids that saw it before."""
+    """Push the task to connected clients. `also` holds ids that could see it before."""
     ids = {u.pk for u in audience(task)} | {i for i in also if i}
     tell_many((i, {"type": "task", "id": task.pk, "gone": gone}) for i in ids)
 
 
 def workers(task):
-    """Whose alarm it is: the assignee, else the desk, else the maker. In a group each part rings for its own person."""
+    """Users the alarm rings for: the assignee, else the desk, else the creator."""
     if task.group:
         return []
     if task.assignee_id:
@@ -46,7 +46,7 @@ def workers(task):
 
 
 def set_alarm(task):
-    """After the due time or the alarm changed. A moment that has passed already does not ring."""
+    """Recalculate the alarm after a change. Times in the past are ignored."""
     at = task.due_at - timedelta(minutes=task.alarm_before) if task.due_at and task.alarm_before is not None and not task.group else None
     task.alarm_at = at
     task.alarm = A.SET if at and at > timezone.now() - timedelta(minutes=1) and task.status in Task.OPEN else A.OFF
@@ -54,7 +54,7 @@ def set_alarm(task):
 
 
 def silence(task):
-    """Stops the ringing on every device."""
+    """Stop the alarm on all devices."""
     ringing = task.alarm == A.RINGING
     task.alarm = A.OFF
     if ringing:
@@ -66,7 +66,7 @@ def log(task, actor, what, detail=""):
 
 
 def give_out(task, me):
-    """Tells the person or the desk that there is work."""
+    """Notify the assignee or the desk about a new task."""
     if task.assignee_id and task.assignee_id != me.pk:
         notify([task.assignee], "task_new", name=me.name, title=task.title, task=task.pk, person=me.pk)
     elif task.desk and not task.assignee_id:
@@ -75,7 +75,7 @@ def give_out(task, me):
 
 
 def next_due(due, repeat, company, now=None):
-    """The same time of day, on the next day that fits and is still ahead."""
+    """Next future occurrence, at the same time of day."""
     if not due or repeat == Task.Repeat.NONE:
         return None
     tz, now = zone(company), now or timezone.now()
@@ -97,12 +97,12 @@ def next_due(due, repeat, company, now=None):
 
 
 def rest_days(company):
-    """Saturday in Nepal, Saturday and Sunday elsewhere."""
+    """Weekend days: Saturday in Nepal, Saturday and Sunday elsewhere."""
     return (5,) if company.country == "NP" else (5, 6)
 
 
 def week_of(day, company):
-    """The first day of the week: Sunday in Nepal and the United States, Monday elsewhere."""
+    """First day of the week: Sunday in Nepal and the US, Monday elsewhere."""
     back = (day.weekday() + 1) % 7 if company.country in ("NP", "US") else day.weekday()
     return day - timedelta(days=back)
 
@@ -111,7 +111,7 @@ def start_of(day, company):
     return datetime.combine(day, time.min, zone(company))
 
 
-# --- Making and changing, with data that the serializer has checked ---
+# --- Create and update (validated data) ---
 
 
 def create(me, data):
@@ -224,12 +224,12 @@ def change_status(task, status, me):
 
 
 def all_staff(company, maker=None):
-    """Everyone with an open account, but not the person who gives the task."""
+    """Active staff, excluding the task creator."""
     return list(User.objects.filter(company=company, is_active=True).exclude(pk=maker.pk if maker else None))
 
 
 def inside(group):
-    """The parts that count: of everyone who was not taken off."""
+    """Active parts, excluding removed members."""
     return group.parts.filter(removed=False).select_related("assignee")
 
 
@@ -237,7 +237,7 @@ SHARED = ("title", "notes", "priority", "due_at", "alarm_before")
 
 
 def add_people(group, people, me=None):
-    """Gives each person a part and tells them. Someone who was taken off starts again."""
+    """Create a part for each person and notify them. Removed members are reactivated."""
     steps = list(group.steps.all())
     old = {p.assignee_id: p for p in group.parts.all()}
     for person in people:
@@ -262,7 +262,7 @@ def add_people(group, people, me=None):
 
 
 def take_off(part, me=None):
-    """The part stays in the list of the group, so nothing that happened is lost."""
+    """Remove a member but keep their part for the history."""
     if part.removed:
         return
     silence(part)
@@ -286,7 +286,7 @@ def set_people(group, people, me):
 
 
 def share(group):
-    """After the group task was edited, every part says the same."""
+    """Copy changes of the group task to its parts."""
     for part in inside(group):
         moved = (part.due_at, part.alarm_before) != (group.due_at, group.alarm_before)
         for name in SHARED:
@@ -299,7 +299,7 @@ def share(group):
 
 
 def settle(group):
-    """The state of the group follows from its parts. Nobody can set it to done by hand."""
+    """Derive the group status from its parts."""
     if group.status != S.CANCELLED:
         states = set(inside(group).values_list("status", flat=True))
         new = (
@@ -321,7 +321,7 @@ def settle(group):
 
 
 def cancel_group(group, me):
-    """Stops the work of everyone who is not finished yet."""
+    """Cancel all unfinished parts."""
     group.status, group.done_at = S.CANCELLED, None
     group.save()
     log(group, me, S.CANCELLED)
@@ -350,14 +350,14 @@ def reopen_group(group, me):
 
 
 def person_left(user):
-    """A closed account must not hold up a group for ever."""
+    """Remove a deactivated user from open group tasks."""
     for part in Task.objects.filter(assignee=user, removed=False, part_of__status__in=Task.OPEN, status__in=Task.OPEN).select_related("part_of__company", "part_of__created_by", "assignee"):
         take_off(part)
         settle(part.part_of)
 
 
 def person_joined(user):
-    """Open tasks for all staff are also for someone new."""
+    """Add a new user to open tasks for all staff."""
     rows = Task.objects.open().filter(company=user.company_id, group=True, everyone=True).filter(Q(due_at=None) | Q(due_at__gt=timezone.now()))
     for group in rows.select_related("company", "created_by"):
         add_people(group, [user])
@@ -388,7 +388,7 @@ def repeat(task, now=None):
 
 
 def next_ring(now=None):
-    """When ring() has something to do again, as far as is known now."""
+    """Time of the next known work for ring()."""
     now = now or timezone.now()
     tasks, times = Task.objects.all(), []
     for found, field, wait in (
@@ -404,14 +404,14 @@ def next_ring(now=None):
 
 
 def ring(now=None):
-    """Rings what is due, gives up on what nobody answered, and says once that a task is late."""
+    """Ring due alarms, time out unanswered ones and send late notices once."""
     now = now or timezone.now()
     rung = 0
     whole = Task.objects.select_related("company", "assignee", "created_by")
     for task in whole.open().filter(alarm=A.SET, alarm_at__lte=now):
         state = A.RINGING if task.alarm_at > now - TOO_OLD else A.OFF
         with transaction.atomic():
-            # The database decides, so two workers at once ring only once.
+            # Conditional update, so concurrent workers ring only once.
             if not Task.objects.filter(pk=task.pk, alarm=A.SET, alarm_at=task.alarm_at).update(alarm=state) or state == A.OFF:
                 continue
             notify(workers(task), "task_alarm", title=task.title, task=task.pk)
@@ -424,10 +424,10 @@ def ring(now=None):
     for task in whole.open().filter(late_told=False, due_at__lte=now - LATE_AFTER):
         with transaction.atomic():
             if Task.objects.filter(pk=task.pk, late_told=False).update(late_told=True) and task.due_at > now - timedelta(days=1):
-                # In a group each person hears of their own part, and the maker once of the whole.
+                # Members are notified about their own part, the creator once for the group.
                 people = {u.pk: u for u in [*workers(task), None if task.part_of_id else task.created_by] if u and u.is_active}
                 notify(people.values(), "task_late", title=task.title, task=task.pk)
-    # One person who never finishes must not stop the next round for all others.
+    # Create the next round even if someone has not finished the current one.
     for pk in whole.open().filter(group=True, due_at__lte=now, next=None).exclude(repeat=Task.Repeat.NONE).values_list("pk", flat=True):
         with transaction.atomic():
             repeat(whole.select_for_update(of=("self",)).get(pk=pk), now)

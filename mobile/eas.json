@@ -1,8 +1,8 @@
 {
   "cli": { "appVersionSource": "remote" },
   "build": {
-    "office": { "distribution": "internal", "android": { "buildType": "apk" }, "env": { "KARYA_LOCAL": "1" } },
-    "development": { "developmentClient": true, "distribution": "internal", "env": { "KARYA_LOCAL": "1" } },
+    "office": { "distribution": "internal", "android": { "buildType": "apk" }, "env": { "ALLOW_HTTP": "1" } },
+    "development": { "developmentClient": true, "distribution": "internal", "env": { "ALLOW_HTTP": "1" } },
     "production": { "autoIncrement": true }
   },
   "submit": { "production": {} }

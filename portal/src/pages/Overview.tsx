@@ -76,7 +76,7 @@ export function Overview() {
   )
 }
 
-/** How much of the work of today is behind the team. */
+/** Today's completion rate. */
 function Gauge({ done, left }: { done: number; left: number }) {
   const all = done + left, part = all ? done / all : 0
   const R = 82, long = 2 * Math.PI * R * 0.75
@@ -105,7 +105,7 @@ function Coming() {
   )
 }
 
-/** The assistant reads the open tasks, never private ones, and says what matters. */
+/** Summary of open tasks from the assistant. Private tasks are excluded. */
 function DayInShort() {
   const on = useAi()
   const go = useMutation({ mutationFn: () => api<{ headline: string; points: string[]; next: string[] }>('/api/ai/day/', { method: 'POST', wait: 90000 }) })
@@ -137,7 +137,7 @@ function Groups() {
   )
 }
 
-/** Lit while there is something behind the number, dark when there is nothing. */
+/** Stat tile, highlighted when the count is not zero. */
 const Stat = ({ icon: Icon, tone, label, value, more, off, to }: { icon: LucideIcon; tone: string; label: string; value: number; more: string; off?: boolean; to: string }) => (
   <Link to={to} className={`stat lit-${off ? 'off' : tone}`}>
     <i aria-hidden><Icon size={22} /></i>
@@ -145,7 +145,7 @@ const Stat = ({ icon: Icon, tone, label, value, more, off, to }: { icon: LucideI
   </Link>
 )
 
-/** Tasks made and tasks finished, day by day: two counts on one axis. */
+/** Chart of created and completed tasks per day. */
 function Days({ days }: { days: Dashboard['days'] }) {
   const [at, setAt] = useState<number | null>(null)
   const most = Math.max(4, ...days.flatMap((d) => [d.made, d.done]))

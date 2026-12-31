@@ -26,7 +26,7 @@ class Helper(APIView):
 
 
 class AiView(APIView):
-    """Whether the assistant is set up."""
+    """Whether the assistant is configured."""
 
     permission_classes = [IsMember]
 
@@ -61,7 +61,7 @@ class AiReplyView(Helper):
 
 
 class AiDayView(Helper):
-    """For the owner and the IT manager. Private tasks, phone numbers and addresses are never sent."""
+    """Daily summary for managers. Private tasks and contact details are never sent."""
 
     permission_classes = [IsManager]
 

@@ -1,4 +1,4 @@
-"""People, conversations, calls and accounts. Tasks are in work/models.py. No position of anyone is stored."""
+"""Companies, users, conversations, calls and invitations. Tasks are in work/models.py."""
 import uuid
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
@@ -20,23 +20,23 @@ username_validator = RegexValidator(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$", "3 to 
 
 
 class Company(models.Model):
-    """One business. Every other record belongs to exactly one company."""
+    """A tenant. Every other record belongs to exactly one company."""
 
     name = models.CharField(max_length=120)
     phone = models.CharField(max_length=16, blank=True, validators=[phone_validator])
     country = models.CharField(max_length=2, default="NP", validators=[known_country])
     time_zone = models.CharField(max_length=40, blank=True, help_text="Empty: the usual one of the country.")
-    # The part after the @ of the company's own addresses. Whoever has one can open that mailbox in the app.
+    # Email domain of the company. Users with an address on it can connect their mailbox.
     email_domain = models.CharField(max_length=120, blank=True)
     mail_provider = models.CharField(max_length=8, default="google", choices=[("google", "Google"), ("zoho", "Zoho"), ("own", "Our web host")])
-    # The profile that its staff see.
+    # Public profile, visible to staff.
     about = models.CharField(max_length=160, blank=True)
     website = models.CharField(max_length=120, blank=True)
     email = models.EmailField(blank=True)
     address = models.CharField(max_length=160, blank=True)
     logo = models.CharField(max_length=32, blank=True, editable=False, db_index=True)  # the hard-to-guess part of its address
     accent = models.CharField("brand colour", max_length=7, blank=True, validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "A colour such as #DB2038.")])
-    # Where the office is, for the weather and the sun. Never where a person is.
+    # Office location, used for weather and sunrise. Staff locations are never stored.
     city = models.CharField(max_length=60, blank=True)
     latitude = models.FloatField(null=True, blank=True, validators=[MinValueValidator(-90), MaxValueValidator(90)])
     longitude = models.FloatField(null=True, blank=True, validators=[MinValueValidator(-180), MaxValueValidator(180)])
@@ -50,7 +50,7 @@ class Company(models.Model):
 
 
 class CompanyLogo(models.Model):
-    """A small picture. Kept in the database, so any host works without file storage."""
+    """Company logo. Stored in the database, so no file storage is required."""
 
     company = models.OneToOneField(Company, on_delete=models.CASCADE, related_name="logo_file")
     content_type = models.CharField(max_length=20)
@@ -68,7 +68,7 @@ class UserManager(BaseUserManager):
         return user
 
     def create_superuser(self, username, email=None, password=None, **extra):
-        # With one company, the new administrator belongs to it, so the same sign-in also opens the portal.
+        # If there is exactly one company, attach the superuser so the login also works in the portal.
         companies = list(Company.objects.all()[:2])
         if len(companies) == 1 and not extra.get("company"):
             extra = {"company": companies[0], "role": Role.OWNER, **extra}
@@ -77,7 +77,7 @@ class UserManager(BaseUserManager):
 
 
 class Role(models.TextChoices):
-    """What someone does. Every role but the owner is also a desk that tasks can be sent to."""
+    """Staff roles. Every role except owner is also a desk that can receive tasks."""
 
     OWNER = "owner", "Owner (MD)"
     IT_MANAGER = "it_manager", "IT manager"
@@ -100,24 +100,24 @@ class User(AbstractUser):
         NEPALI = "ne"
 
     first_name = last_name = None
-    # Owners and administrators sign in with it. Everyone else signs in with their email.
+    # Login name of owners and admins. Everyone else signs in with their email.
     username = models.CharField(max_length=40, null=True, blank=True, unique=True, validators=[username_validator], error_messages={"unique": "This username is taken."})
     email = models.EmailField(null=True, blank=True, unique=True)
-    # Only a proven address can reset the password.
+    # Only verified addresses can reset the password.
     email_verified = models.BooleanField(default=False)
     phone = models.CharField(max_length=16, null=True, blank=True, unique=True, validators=[phone_validator])
     name = models.CharField(max_length=120)
     role = models.CharField(max_length=12, choices=Role, default=Role.STAFF)
     language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
     last_seen = models.DateTimeField(null=True, editable=False)
-    # Codes from an authenticator app, to reset a forgotten password without email.
+    # TOTP secret, allows a password reset without email.
     totp_secret = models.CharField(max_length=32, blank=True, editable=False)
     totp_on = models.BooleanField("authenticator app", default=False)
     totp_last = models.BigIntegerField(default=0, editable=False)  # a code works once
-    # Groups of notifications that only go to the list, without a sound or a pop-up. See core/notify.py.
+    # Notification groups delivered silently, see core/notify.py.
     muted = models.JSONField(default=list, blank=True)
     about = models.CharField(max_length=160, blank=True)
-    # The hard-to-guess part of the photo's address. A new photo has a new one, so no app shows an old copy.
+    # Random part of the photo URL. Changes with every upload, which also busts caches.
     photo = models.CharField(max_length=32, blank=True, editable=False, db_index=True)
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="users", null=True, blank=True)
 
@@ -139,16 +139,16 @@ class User(AbstractUser):
 
     @property
     def signs_in_with(self):
-        """One name for one person. An owner without a username yet keeps the email, so nobody is locked out."""
+        """What the user signs in with. Owners without a username fall back to their email."""
         return (self.username if self.role == Role.OWNER or self.is_staff else None) or self.email or ""
 
     @property
     def manages(self):
-        """Sees every task, and may invite and switch off people."""
+        """Managers see all tasks and can invite and deactivate users."""
         return self.role in MANAGERS
 
     def may_manage(self, role):
-        """The owner decides about everyone; the IT manager only about people who are not managers."""
+        """Owners manage everyone. IT managers only manage non-managers."""
         return self.role == Role.OWNER or (self.role == Role.IT_MANAGER and role not in MANAGERS)
 
     def get_full_name(self):
@@ -158,7 +158,7 @@ class User(AbstractUser):
 
 
 class ProfilePhoto(models.Model):
-    """A square JPEG. Kept in the database, so any host works without file storage."""
+    """Profile photo as a square JPEG, stored in the database."""
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile_photo")
     data = models.BinaryField()
@@ -240,7 +240,7 @@ class Message(models.Model):
 
 
 class Attachment(models.Model):
-    """The photo, video or file of a message. Kept in the database, so any host works without file storage."""
+    """Attachment of a message, stored in the database."""
 
     message = models.OneToOneField(Message, on_delete=models.CASCADE, related_name="attachment")
     content_type = models.CharField(max_length=60)
@@ -249,7 +249,7 @@ class Attachment(models.Model):
 
 
 class Reaction(models.Model):
-    """One sign from one person, for a message or for someone's profile photo."""
+    """Emoji reaction to a message or a profile photo."""
 
     SIGNS = ("❤️", "😂", "😮", "😢", "👍", "🙏")
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
@@ -266,7 +266,7 @@ class Reaction(models.Model):
 
 
 class Mark(models.Model):
-    """How far one person has received and read a conversation."""
+    """Delivered and read position of a user in a conversation."""
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="marks")
     room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="marks")
@@ -278,7 +278,7 @@ class Mark(models.Model):
 
 
 class Call(models.Model):
-    """A voice or video call, between two people or for everyone. Only its times are kept, never sound or picture."""
+    """A voice or video call, direct or company-wide. Only metadata is stored."""
 
     class State(models.TextChoices):
         RINGING = "ringing"
@@ -303,7 +303,7 @@ class Call(models.Model):
 
 
 class CallMember(models.Model):
-    """Who is, or was, in a group call."""
+    """Participant of a group call."""
 
     call = models.ForeignKey(Call, on_delete=models.CASCADE, related_name="members")
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
@@ -321,7 +321,7 @@ class PushDevice(models.Model):
 
 
 class WebDevice(models.Model):
-    """A browser that wants notifications, also while the portal is closed there."""
+    """Web push subscription of a browser."""
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="browsers")
     endpoint = models.CharField(max_length=600, unique=True)
@@ -341,7 +341,7 @@ class EmailCode(models.Model):
 
 
 class Invitation(models.Model):
-    """Someone who may join a company. The link is kept only as a fingerprint."""
+    """Pending invitation. Only a hash of the token is stored."""
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="invitations")
     invited_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)

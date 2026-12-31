@@ -15,7 +15,7 @@ import type { Repeat, TaskDetail, TaskInput } from '@/lib/types';
 
 const ALARMS = [[-1, 'No alarm'], [0, 'At the time'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [1440, '1 day before']] as const;
 
-/** Makes a task, or edits the one with `id`. `desk`, `person` and `day` fill it in beforehand. */
+/** Create a task, or edit it when `id` is set. `desk`, `person` and `day` prefill the form. */
 export default function FormScreen() {
   const p = useLocalSearchParams<{ id?: string; desk?: string; person?: string; day?: string }>();
   const { data } = useTask(Number(p.id) || 0);
@@ -69,7 +69,7 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
   const ai = useAi();
   const [words, setWords] = useState('');
   const [thinking, setThinking] = useState('');
-  /** What the assistant understood goes into the form, where it can be changed before anything is sent. */
+  /** Fill the form with the assistant's suggestion, for review before saving. */
   function fill(d: Partial<TaskInput>) {
     const due = d.due_at ? new Date(d.due_at) : null;
     setTitle(d.title ?? '');
@@ -105,7 +105,7 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
     const body: TaskInput = {
       title: title.trim(), notes: notes.trim(), priority, repeat: day ? repeat : 'none', due_at: day?.toISOString() ?? null,
       alarm_before: day && timed && alarm >= 0 ? alarm : null, private: to === 'me' && secret, desk: to === 'desk' ? desk : '',
-      // Someone at the desk may have taken it already. They keep it while the desk stays the same.
+      // Keep the current assignee unless the desk changed.
       assignee: to === 'me' ? user.id : to === 'person' ? person : to === 'desk' && task?.desk === desk ? task.assignee : null,
       ...(to === 'group' && (everyone ? { everyone } : { people: some })),
       ...(!task && more.length ? { steps: more } : {}),

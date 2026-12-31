@@ -19,7 +19,7 @@ export function skyIcon(symbol = ''): LucideIcon {
 }
 const minutes = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5)
 
-/** The hour and the date at the office, also for someone who looks from another country. */
+/** Current time and date in the company's time zone. */
 export function useOfficeClock() {
   const zone = useSoon().data?.zone
   const [now, setNow] = useState(() => new Date())
@@ -39,7 +39,7 @@ const RIDGES = [
 const SNOW = 'M182 176L160 203L174 199L184 210L196 196L210 204zM286 158L262 190L278 185L290 198L302 183L314 188zM400 112L366 157L384 151L398 168L412 150L434 153zM630 150L604 180L622 175L632 187L644 173L656 176zM752 120L720 163L738 157L752 173L766 155L784 158zM1000 168L978 190L992 187L1002 197L1012 186L1024 188z'
 const STARS = Array.from({ length: 46 }, (_, i) => [(i * 263) % 1200, (i * 97) % 215, 0.7 + ((i * 7) % 5) * 0.28])
 
-/** The sky over the office, drawn here: it follows the hour and the weather. */
+/** SVG scene that follows the time of day and the weather. */
 export function Scene({ now, sunrise = '06:15', sunset = '17:45', symbol = '' }: { now: number; sunrise?: string; sunset?: string; symbol?: string }) {
   const up = minutes(sunrise), down = minutes(sunset)
   const near = Math.min(Math.abs(now - up), Math.abs(now - down)) < 50
@@ -79,7 +79,7 @@ export function Scene({ now, sunrise = '06:15', sunset = '17:45', symbol = '' }:
   )
 }
 
-/** Time, date in both calendars, place and weather. `small` is for the pages of the staff. */
+/** Banner with time, date and weather. `small` is the staff version. */
 export function Hero({ small }: { small?: boolean }) {
   const soon = useSoon().data
   const w = useWeather().data

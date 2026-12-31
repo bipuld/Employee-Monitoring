@@ -85,7 +85,7 @@ function handle(m: Message) {
   }
 }
 
-/** Keeps the app up to date while someone is signed in: once, at the top of the app. */
+/** Maintains the live WebSocket connection. Use once, at the root of the app. */
 export function useLive(user?: number) {
   useEffect(() => {
     if (!user) return;
@@ -112,7 +112,7 @@ export function useLive(user?: number) {
           wait = 1000;
           setSocket(ws);
           useLink.setState({ connected: true });
-          // What was answered without internet goes first, so that the list that comes back is right.
+          // Sync offline alarm actions before reloading the list.
           void sendAnswers().finally(() => cache.invalidateQueries());
           void checkRinging();
           setTimeout(() => signal({ type: 'hello' }), 2500);

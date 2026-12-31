@@ -11,7 +11,7 @@ import { useTasks } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 import { addDays, dayName, daysFromToday, isoDay, startOfDay } from '@/lib/time';
 
-/** Sunday in Nepal and the United States, Monday elsewhere, as on the server. */
+/** First day of the week: Sunday in Nepal and the US, Monday elsewhere. */
 function firstOfWeek(d: Date) {
   const country = me()?.country;
   return addDays(startOfDay(d), -(country === 'NP' || country === 'US' ? d.getDay() : (d.getDay() + 6) % 7));

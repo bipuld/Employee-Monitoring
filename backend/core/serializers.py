@@ -37,7 +37,7 @@ def jpeg(text):
 
 
 def picture(text):
-    """Type and bytes of a small base64 picture. The first bytes decide, not what the sender says it is."""
+    """Decode a base64 image. The type is detected from its content, not the declared one."""
     try:
         data = base64.b64decode(str(text or "").rpartition(",")[2], validate=True)
     except (binascii.Error, ValueError):
@@ -51,7 +51,7 @@ def picture(text):
 
 
 class CleanPhones:
-    """Accepts a number the way people write it."""
+    """Phone field that accepts common formats and normalises them."""
 
     def to_internal_value(self, data):
         who = getattr(self.context.get("request"), "user", None)
@@ -71,7 +71,7 @@ def logo_url(company):
 
 
 def own_username(name, user=None):
-    """Only owners and administrators have one."""
+    """Username, only used by owners and admins."""
     if user and not (user.role == User.Role.OWNER or user.is_staff):
         raise serializers.ValidationError("Staff sign in with their email.")
     name = str(name or "").strip().lower()
@@ -121,7 +121,7 @@ class RegisterSerializer(CleanPhones, serializers.ModelSerializer):
 
     company_name = serializers.CharField(max_length=120)
     country = serializers.ChoiceField(choices=[(c, r.name) for c, r in REGIONS.items()], required=False)
-    time_zone = serializers.CharField(max_length=40, required=False, allow_blank=True, validators=[check_zone])
+    time_zone = serializers.CharField(max_length=40, required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, max_length=128)
     email = serializers.EmailField()
     email_code = serializers.CharField(required=False, allow_blank=True, write_only=True, max_length=10)
@@ -133,6 +133,10 @@ class RegisterSerializer(CleanPhones, serializers.ModelSerializer):
 
     def validate_username(self, name):
         return own_username(name)
+
+    def validate_time_zone(self, name):
+        # Detected by the browser, not typed. Fall back to the country default instead of blocking the sign-up.
+        return name if known_zone(name) else ""
 
     def validate(self, data):
         email, code = data.pop("email", "").strip().lower(), data.pop("email_code", "")
@@ -150,12 +154,12 @@ class RegisterSerializer(CleanPhones, serializers.ModelSerializer):
 
         proof = data.pop("proof", None)
         if proof:
-            # Outside the transaction, so that a wrong try is counted.
+            # Outside the transaction, so failed attempts are still counted.
             invites.use_code(proof[0], "register", proof[1])
             if invites.owner_of(proof[0]):
                 raise serializers.ValidationError({"email_code": ["This code is wrong or too old."]})
         with transaction.atomic():
-            # An address at the company's own domain already says which mailboxes belong to it.
+            # Preset the mail domain from the owner's address.
             domain = (proof[0] if proof else data["email"]).rpartition("@")[2]
             company = Company.objects.create(
                 name=data.pop("company_name"), country=data.pop("country", settings.DEFAULT_COUNTRY), time_zone=data.pop("time_zone", ""),

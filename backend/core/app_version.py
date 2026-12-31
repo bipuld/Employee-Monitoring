@@ -1,4 +1,4 @@
-"""The newest version of the Android app. GitHub puts version.json next to the file that staff download."""
+"""Latest Android app version, read from the version.json published next to the APK."""
 import json
 import urllib.request
 
@@ -35,7 +35,7 @@ def newest():
 
 
 class AppView(APIView):
-    """Asked by every installed app, also before anybody has signed in."""
+    """Public endpoint polled by installed apps to check for updates."""
 
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "public"
 

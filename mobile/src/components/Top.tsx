@@ -9,7 +9,7 @@ import { useLink } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 import { Face, IconButton, Txt } from './ui';
 
-/** The head of the four main screens. */
+/** Header of the main tabs. */
 export function Top({ title, over, children }: { title: string; over?: string; children?: ReactNode }) {
   const c = useColors();
   const edge = useSafeAreaInsets();

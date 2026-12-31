@@ -191,7 +191,7 @@ function CompanyBox() {
   )
 }
 
-/** Where the office is, for the weather. It is one place for the company. Nobody's own position is ever kept. */
+/** Office location, used for the weather. */
 function PlaceBox({ company: c, save }: { company: Company; save: (body: object) => Promise<Company> }) {
   const places = useQuery({ queryKey: ['places'], staleTime: Infinity, queryFn: () => api<{ name: string; latitude: number; longitude: number }[]>('/api/places/') }).data ?? []
   const [v, setV] = useState({ city: c.city, latitude: c.latitude === null ? '' : String(c.latitude), longitude: c.longitude === null ? '' : String(c.longitude) })
@@ -254,7 +254,7 @@ function AiBox() {
     <section className="box">
       <h2>Assistant</h2>
       <p className="lead">{on ? 'On. It fills in tasks from a sentence, suggests steps, drafts answers to emails and sums up the day. What it reads goes to Anthropic, which runs Claude. Private tasks are never sent.'
-        : 'Off. It writes tasks from a sentence, suggests steps, drafts answers to emails and sums up the day. To switch it on, put your Anthropic key in backend/.env on the server. The README says how.'}</p>
+        : 'Off. It writes tasks from a sentence, suggests steps, drafts answers to emails and sums up the day. To switch it on, set its API key in backend/.env on the server.'}</p>
     </section>
   )
 }
@@ -278,7 +278,7 @@ function PasswordBox() {
   )
 }
 
-/** Its codes reset a forgotten password, which matters while the server cannot send email. */
+/** Authenticator setup for resetting a password without email. */
 function AppBox() {
   const { data, refetch } = useQuery({ queryKey: ['authenticator'], queryFn: () => api<{ on: boolean }>('/api/auth/authenticator/') })
   const start = useMutation({ mutationFn: (v: Record<string, string>) => post<{ secret: string; qr: string }>('/api/auth/authenticator/', v) })

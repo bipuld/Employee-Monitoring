@@ -9,7 +9,7 @@ export const cache = new QueryClient({
   defaultOptions: { queries: { staleTime: 20000, retry: (n, e) => n < 2 && e instanceof ApiError && (e.status === 0 || e.status >= 500) } },
 })
 export const again = (...keys: string[]) => keys.forEach((k) => void cache.invalidateQueries({ queryKey: [k] }))
-/** Everything that is counted or listed from tasks. */
+/** Query keys that depend on tasks. */
 export const tasksChanged = () => again('tasks', 'alarms', 'summary', 'desks', 'dashboard')
 
 export type Ask = Partial<Record<'view' | 'scope' | 'desk' | 'start' | 'status' | 'assignee' | 'q', string>>
@@ -34,7 +34,7 @@ export const useMonth = (system: string, year: number, month: number) =>
   useQuery({ queryKey: ['month', system, year, month], placeholderData: keepPreviousData, queryFn: () => api<Month>(`/api/calendar/?system=${system}&year=${year}&month=${month}`) })
 export const useWeather = () => useQuery({ queryKey: ['weather'], staleTime: 600000, refetchInterval: 900000, queryFn: () => api<Weather>('/api/weather/') })
 
-/** Whether the assistant is set up on the server. */
+/** Whether the assistant is enabled on the server. */
 export const useAi = () => !!useQuery({ queryKey: ['ai'], staleTime: 300000, queryFn: () => api<{ on: boolean }>('/api/ai/') }).data?.on
 export async function draftTask(text: string): Promise<Partial<TaskInput>> {
   const { people, everyone, ...d } = await api<Draft>('/api/ai/task/', { method: 'POST', body: { text }, wait: 90000 })
@@ -54,7 +54,7 @@ export const useEditTask = () =>
 export const useDropTask = () =>
   useMutation({ mutationFn: (id: number) => api(`/api/tasks/${id}/`, { method: 'DELETE' }), onSuccess: tasksChanged, onError: fail })
 
-/** status, take, comments, steps, snooze, stop. */
+/** Task sub-actions: status, take, comments, steps, snooze, stop. */
 export const useTaskAction = () =>
   useMutation({
     mutationFn: ({ id, path, body, method = 'POST' }: { id: number; path: string; body?: unknown; method?: string }) =>
@@ -67,7 +67,7 @@ export const useTaskAction = () =>
     },
   })
 
-/** Shown at once in every list, and put right by the answer. */
+/** Optimistic update, reconciled with the server response. */
 export async function setStatus(task: Pick<Task, 'id' | 'title' | 'status'>, status: Status, quiet = false) {
   const before = task.status
   cache.setQueriesData<Task[]>({ queryKey: ['tasks'] }, (all) => all?.map((t) => (t.id === task.id ? { ...t, status, done_at: status === 'done' ? new Date().toISOString() : null } : t)))

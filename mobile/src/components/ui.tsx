@@ -70,7 +70,7 @@ export function Field({ label, hint, error, style, ...input }: TextInputProps & 
 export const Wrong = ({ children }: { children?: string }) => (children ? <Txt size={14} tone="bad" accessibilityRole="alert">{children}</Txt> : null);
 
 export interface Choice<T> { value: T; label: string; icon?: IconName; hint?: string }
-/** A few choices beside each other. */
+/** Segmented control. */
 export function Pick<T extends string | number>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: Choice<T>[] }) {
   const c = useColors();
   return (
@@ -87,7 +87,7 @@ export function Pick<T extends string | number>({ label, value, onChange, option
     </View>
   );
 }
-/** Many choices, in a sheet from below. */
+/** Select with a bottom sheet. */
 export function Select<T extends string | number>({ label, value, onChange, options, empty = 'Choose', disabled, find }: {
   label: string; value: T | null; onChange: (v: T) => void; options: Choice<T>[]; empty?: string; disabled?: boolean; find?: boolean;
 }) {
@@ -185,7 +185,7 @@ export const Trouble = ({ retry }: { retry: () => void }) => (
   </View>
 );
 
-/** The body of a screen: scrolls, refreshes when pulled, keeps clear of the keyboard and stays readable on a tablet. */
+/** Scrollable screen body with pull to refresh, keyboard handling and a maximum width. */
 export function Body({ children, refresh, foot, gap = 22 }: { children: ReactNode; refresh?: () => Promise<unknown>; foot?: ReactNode; gap?: number }) {
   const c = useColors();
   const [busy, setBusy] = useState(false);
@@ -201,10 +201,10 @@ export function Body({ children, refresh, foot, gap = 22 }: { children: ReactNod
     </KeyboardAvoidingView>
   );
 }
-/** The mark of the product. */
+/** Product logo. */
 export const Mark = ({ size = 40 }: { size?: number }) => <Image accessibilityLabel="Staff Management System" source={require('../../assets/icon.png')} style={{ width: size, height: size, borderRadius: size * 0.27 }} />;
 
-/** The logo of the company, on white because most are drawn for paper. */
+/** Company logo on a white background, since most logos expect one. */
 export function Logo({ size = 40 }: { size?: number }) {
   const logo = useSession((x) => x.user?.company_logo);
   if (!logo) return <Mark size={size} />;

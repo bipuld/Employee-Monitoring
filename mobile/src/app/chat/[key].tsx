@@ -122,7 +122,7 @@ function Photo({ m }: { m: ChatMessage }) {
   const uri = m.uri ?? data;
   return uri ? <Image accessibilityLabel={`Photo from ${m.sender_name}`} source={{ uri }} style={{ width, height, borderRadius: 13, marginVertical: 4 }} /> : <View style={{ width, height }} />;
 }
-/** Videos and files open in the phone's own app for them. */
+/** Open videos and files in an external app. */
 const OtherFile = ({ m, color }: { m: ChatMessage; color: string }) => (
   <Pressable accessibilityRole="button" onPress={() => void mediaLink(m.id).then(Linking.openURL).catch(() => toast({ title: 'This file could not be opened', tone: 'bad' }))} style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 6 }}>
     <Icon name={m.media === 'video' ? 'play-circle-outline' : 'file-outline'} size={27} color={color} /><Txt weight={600} color={color} style={{ flexShrink: 1 }}>{m.media_name || (m.media === 'video' ? 'Video' : 'File')}</Txt>

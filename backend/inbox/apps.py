@@ -12,7 +12,7 @@ def person_changed(sender, instance, created, **kwargs):
 
 
 def company_changed(sender, instance, created, **kwargs):
-    """Another domain: the passwords for the old one are not kept."""
+    """Delete saved mailboxes when the company's mail domain changes."""
     if not created:
         from . import box
         from .models import MailAccount

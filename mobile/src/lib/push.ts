@@ -6,8 +6,8 @@ import { AppState, Linking, Platform } from 'react-native';
 import { answerAlarm, setOpenTask } from './alarms';
 import { api, post } from './api';
 
-// While the app is alive, the live link brings the news and the app shows it itself. When it is closed, the push
-// service does, which needs an own build and an EAS project id (`npx eas init` writes it).
+// While the app is running, notifications arrive over the WebSocket. When it is closed, Expo push delivers them,
+// which requires a custom build and an EAS project id (`npx eas init`).
 const native = Platform.OS !== 'web';
 const projectId: string | undefined = Constants.expoConfig?.extra?.eas?.projectId;
 const possible = native && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient && Device.isDevice && !!projectId;
@@ -21,7 +21,7 @@ export async function registerPush() {
     const N = await load();
     N.setNotificationHandler({
       handleNotification: async () => {
-        // While the app is open it shows and rings by itself.
+        // In the foreground the app shows its own toasts and sounds.
         const away = AppState.currentState !== 'active';
         return { shouldShowBanner: away, shouldShowList: away, shouldPlaySound: away, shouldSetBadge: false };
       },
@@ -43,7 +43,7 @@ export async function registerPush() {
     token = (await N.getExpoPushTokenAsync({ projectId })).data;
     await post('/api/push-device/', { token });
   } catch {
-    // tried again at the next start
+    // retried on the next start
   }
 }
 export async function unregisterPush() {
@@ -52,7 +52,7 @@ export async function unregisterPush() {
 }
 
 interface News { title: string; body: string; id?: string; kind?: 'call' | 'message'; data: Record<string, string | number> }
-/** From the app itself, while it waits in the background. With a push token, the push service shows its own. */
+/** Local notification while in the background. Skipped when push is active. */
 export function showOnPhone({ title, body, id, kind, data }: News) {
   if (!allowed || token || AppState.currentState === 'active') return;
   void load()
@@ -67,7 +67,7 @@ export function showOnPhone({ title, body, id, kind, data }: News) {
 }
 export const hideOnPhone = (id: string) => native && void load().then((N) => N.dismissNotificationAsync(id)).catch(() => undefined);
 
-/** What a tap or a button on a notification does, also when that tap started the app. */
+/** Handle notification taps and actions, including the one that launched the app. */
 export function listenForTaps() {
   if (!native) return () => undefined;
   const openTask = (id: number) => router.push({ pathname: '/task/[id]', params: { id: String(id) } });

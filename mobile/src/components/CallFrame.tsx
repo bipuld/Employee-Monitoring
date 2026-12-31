@@ -10,7 +10,7 @@ import { API_URL } from '@/lib/config';
 import { toast } from '@/lib/store';
 
 export interface FrameProps { call: string; video: boolean; start: object | null }
-/** JSON that is safe inside a script. */
+/** Escape JSON for injection into a script. */
 const script = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const safe = () => API_URL.replace(/^http:/, 'https:');
 
@@ -55,15 +55,15 @@ export function CallFrame({ call, video, start }: FrameProps) {
     })();
   }, [wanted, video]);
   useEffect(() => {
-    if (ready && allowed && start) run(`karyaStart(${script(start)})`);
+    if (ready && allowed && start) run(`smsStart(${script(start)})`);
   }, [ready, allowed, start]);
 
   function join(ticket: string) {
     const ws = new WebSocket(`${API_URL.replace(/^http/, 'ws')}/ws/call/${call}/?ticket=${encodeURIComponent(ticket)}`);
     socket.current = ws;
-    ws.onopen = () => run('karyaOpen()');
-    ws.onmessage = (e) => run(`karyaSignal(${script(JSON.parse(e.data))})`);
-    ws.onclose = () => socket.current === ws && run('karyaLost()');
+    ws.onopen = () => run('smsOpen()');
+    ws.onmessage = (e) => run(`smsSignal(${script(JSON.parse(e.data))})`);
+    ws.onclose = () => socket.current === ws && run('smsLost()');
   }
   if (!html) return <View style={{ flex: 1 }} />;
   return (
@@ -76,7 +76,7 @@ export function CallFrame({ call, video, start }: FrameProps) {
         if (m.call === 'ready') setReady(true);
         if (m.call === 'signal' && socket.current?.readyState === 1) socket.current.send(JSON.stringify(m.data));
         if (m.call === 'join') join(m.ticket);
-        if (m.call === 'ticket') newTicket(call).then((ticket) => run(`karyaTicket(${script(ticket)})`)).catch(() => run('karyaLost()'));
+        if (m.call === 'ticket') newTicket(call).then((ticket) => run(`smsTicket(${script(ticket)})`)).catch(() => run('smsLost()'));
         if (m.call === 'end') void hangUp();
         if (m.call === 'moved') moved();
       }}

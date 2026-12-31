@@ -1,4 +1,4 @@
-"""Notifications for browsers, through the push service of each browser maker (RFC 8030, 8291 and 8292).
+"""Web push notifications (RFC 8030, 8291 and 8292).
 
 The text is encrypted for the one browser it goes to; Google, Mozilla, Apple or Microsoft only pass it on.
 The server's key comes from SECRET_KEY, so there is nothing more to set up.
@@ -31,7 +31,7 @@ from .models import WebDevice
 
 log = logging.getLogger(__name__)
 CURVE_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
-# Only the browser makers' own services, so nobody can make this server call another address.
+# Allow only known push services, to prevent SSRF.
 SERVICES = ("fcm.googleapis.com", ".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
 MOST = 8  # browsers of one person
 
@@ -58,7 +58,7 @@ def stretch(salt, secret, info, length):
 
 
 def lock(body, p256dh, auth):
-    """RFC 8291: readable only with the keys inside that browser."""
+    """Encrypt the payload for a subscription (RFC 8291)."""
     theirs = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw64(p256dh))
     mine, salt = ec.generate_private_key(ec.SECP256R1()), os.urandom(16)
     me = point(mine.public_key())
@@ -74,7 +74,7 @@ def known_service(endpoint):
 
 
 def send(device, payload, seconds):
-    """False when it is worth another try."""
+    """Return False if the message should be retried."""
     at = urlsplit(device.endpoint)
     key = server_key()
     about = settings.PUBLIC_URL if settings.PUBLIC_URL.startswith("https://") else "mailto:office@example.com"
@@ -100,7 +100,7 @@ def send(device, payload, seconds):
 
 
 class WebPushView(APIView):
-    """This browser wants notifications (POST), or no longer (DELETE)."""
+    """Subscribe (POST) or unsubscribe (DELETE) this browser."""
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
@@ -119,7 +119,7 @@ class WebPushView(APIView):
             fits = False
         if not fits or not known_service(endpoint):
             raise ValidationError({"endpoint": ["Not a browser's push service."]})
-        # A shared computer belongs to whoever signed in last.
+        # On a shared computer, the subscription belongs to the last signed-in user.
         WebDevice.objects.update_or_create(endpoint=endpoint, defaults={"user": request.user, "p256dh": p256dh, "auth": auth})
         old = request.user.browsers.order_by("-id").values_list("pk", flat=True)[MOST:]
         WebDevice.objects.filter(pk__in=list(old)).delete()

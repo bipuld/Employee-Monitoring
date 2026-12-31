@@ -52,7 +52,7 @@ export default function Today() {
   );
 }
 
-/** What rings next, and how far the day has come. */
+/** Next alarm and today's progress. */
 function Ahead({ now, done, all }: { now: Date; done: number; all: number }) {
   const c = useColors();
   const next = useAlarms().data?.filter((t) => t.alarm === 'set' && t.alarm_at && +new Date(t.alarm_at) > +now).sort((a, b) => +new Date(a.alarm_at!) - +new Date(b.alarm_at!))[0];
@@ -98,7 +98,7 @@ function Hours({ past, ahead, now }: { past: Task[]; ahead: Task[]; now: Date })
   );
 }
 
-/** One line is enough: "Call Qatar Airways tomorrow 5pm" sets the day, the hour and an alarm. */
+/** Quick add: "Call Qatar Airways tomorrow 5pm" sets the due date and an alarm. */
 function QuickAdd() {
   const c = useColors();
   const [text, setText] = useState('');
@@ -132,7 +132,7 @@ function QuickAdd() {
   );
 }
 
-/** Some Android phones let an app ring on the minute only after the person has said so. */
+/** Asks for the exact alarm permission where Android requires it. */
 function MayRing() {
   const c = useColors();
   const [ok, setOk] = useState(true);

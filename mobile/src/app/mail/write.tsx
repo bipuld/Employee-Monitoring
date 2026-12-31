@@ -9,7 +9,7 @@ import { toast } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 import type { MailFull } from '@/lib/types';
 
-/** A new email, or the answer to `uid`. */
+/** Compose an email, or a reply when `uid` is set. */
 export default function WriteScreen() {
   const p = useLocalSearchParams<{ uid?: string; folder?: Folder; all?: string }>();
   const folder = p.folder ?? 'inbox';

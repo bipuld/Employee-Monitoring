@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 import { useSession } from '@/lib/api';
 
-/** Where everyone starts, and where someone lands whose sign-in has just ended. */
+/** Redirects to the home screen or the login. */
 export default function Index() {
   const user = useSession((s) => s.user);
   const here = usePathname() === '/';

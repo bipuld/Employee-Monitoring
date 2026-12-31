@@ -1,4 +1,4 @@
-"""Offices are chosen from this list, or by numbers. Looking places up would need another service."""
+"""Built-in list of cities for the office location."""
 PLACES = {
     "Kathmandu": (27.71, 85.32), "Lalitpur": (27.67, 85.32), "Bhaktapur": (27.67, 85.43), "Pokhara": (28.21, 83.99), "Bharatpur": (27.68, 84.43), "Biratnagar": (26.45, 87.27), "Birgunj": (27.01, 84.88), "Butwal": (27.70, 83.45),
     "Siddharthanagar": (27.51, 83.45), "Lumbini": (27.48, 83.28), "Dharan": (26.81, 87.28), "Itahari": (26.66, 87.27), "Hetauda": (27.43, 85.03), "Janakpur": (26.73, 85.92), "Nepalgunj": (28.05, 81.62), "Dhangadhi": (28.69, 80.60),

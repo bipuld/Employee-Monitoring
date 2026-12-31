@@ -1,4 +1,4 @@
-"""The calendar of a company. Festivals are not stored: they come from days/festivals.py."""
+"""Company calendar. Festivals are calculated in days/festivals.py, not stored."""
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
@@ -41,7 +41,7 @@ class Entry(models.Model):
 
 
 class Moved(models.Model):
-    """A festival that this company keeps on another day in one Nepali year, or not at all."""
+    """Per-company override of a festival date for one Nepali year, or its removal."""
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="moved_festivals")
     key = models.CharField(max_length=30)
@@ -54,7 +54,7 @@ class Moved(models.Model):
 
 
 class Told(models.Model):
-    """What has been announced already, so nobody hears it twice."""
+    """Reminders already sent, to avoid duplicates."""
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="+")
     key = models.CharField(max_length=80)

@@ -7,7 +7,7 @@ import { Icon, Txt, s } from './ui';
 
 export interface WhenProps { day: Date | null; timed: boolean; onChange: (day: Date, timed: boolean) => void }
 
-/** The phone's own calendar and clock. */
+/** Native date and time picker. */
 export function When({ day, timed, onChange }: WhenProps) {
   const c = useColors();
   const now = day ?? new Date();

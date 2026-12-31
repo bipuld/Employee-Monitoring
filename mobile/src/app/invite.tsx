@@ -11,7 +11,7 @@ import { again } from '@/lib/queries';
 import type { Invitation, Role } from '@/lib/types';
 
 export default function Invite() {
-  // The owner gives any role. An IT manager gives all but the two that manage.
+  // Owners can assign any role, IT managers only non-manager roles.
   const roles = useOptions()?.roles.filter((r) => r.value !== 'owner' && (me()?.role === 'owner' || r.value !== 'it_manager')) ?? [];
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');

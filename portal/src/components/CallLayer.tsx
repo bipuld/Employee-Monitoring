@@ -12,7 +12,7 @@ const WORDS = {
   end: 'End call', waiting: 'Waiting for the others', people: '{n} people',
 }
 
-/** Ringing and talking, on top of everything else. */
+/** Incoming and active calls, shown above all pages. */
 export function CallLayer() {
   const { call, setup, inside, small } = useCall()
   const other = usePerson(call?.person)
@@ -26,7 +26,7 @@ export function CallLayer() {
   const box = useRef<HTMLDialogElement>(null)
   const id = call?.id
   const talking = !!call && inside && !!start
-  // Ringing covers everything, an open form too. While talking, the rest of the portal can be used.
+  // An incoming call covers the page. During a call the portal stays usable.
   useEffect(() => {
     if (!id || !box.current) return
     if (box.current.open) box.current.close()
@@ -69,18 +69,18 @@ export function CallLayer() {
   )
 }
 
-/** The page that holds the microphone, the camera and the connection. It is the same one the phone app uses. */
+/** Iframe with the call page, shared with the phone app. */
 function Frame({ id, start }: { id: string; start: object | null }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(false)
   useEffect(() => {
-    if (ready && start) frame.current?.contentWindow?.postMessage({ karyaCall: start }, location.origin)
+    if (ready && start) frame.current?.contentWindow?.postMessage({ smsCall: start }, location.origin)
   }, [ready, start])
   useEffect(() => {
     let retry: ReturnType<typeof setTimeout>
     const fresh = () =>
       void newTicket(id)
-        .then((karyaTicket) => frame.current?.contentWindow?.postMessage({ karyaTicket }, location.origin))
+        .then((smsTicket) => frame.current?.contentWindow?.postMessage({ smsTicket }, location.origin))
         .catch(() => (retry = setTimeout(fresh, 3000)))
     const listen = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== location.origin || typeof e.data !== 'string') return

@@ -1,4 +1,4 @@
-"""Tasks in the control panel. Everything goes through services.py, so people are told just as from the portal."""
+"""Task admin. Changes go through services.py, so notifications are sent as usual."""
 from django import forms
 from django.contrib import admin, messages
 from django.db import transaction
@@ -142,7 +142,7 @@ class TaskAdmin(ModelAdmin):
     # --- What can be seen and done ---
 
     def get_queryset(self, request):
-        """A private task is private here too. The parts of a group are inside the group task."""
+        """Exclude private tasks and the parts of group tasks."""
         return super().get_queryset(request).filter(private=False, part_of=None)
 
     def has_add_permission(self, request):
@@ -258,7 +258,7 @@ class TaskAdmin(ModelAdmin):
 
 @admin.register(Event)
 class EventAdmin(ReadOnly, ModelAdmin):
-    """Who did what, on every task that is not private."""
+    """History of all non-private tasks."""
 
     list_display = ["at", "actor", "told", "task"]
     list_filter = [("at", RangeDateTimeFilter), ("actor", admin.RelatedOnlyFieldListFilter), "what"]

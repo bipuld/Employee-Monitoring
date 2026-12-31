@@ -23,7 +23,7 @@ export interface Bs { year: number; month: number; day: number }
 
 export const digits = (n: number | string) => String(n).replace(/\d/g, (d) => '०१२३४५६७८९'[+d])
 export const monthLength = (year: number, month: number) => LENGTHS[year - FIRST]?.[month - 1] ?? 30
-/** `iso` is a day such as 2026-12-31. Null outside the calendar. */
+/** Convert an ISO date to Bikram Sambat. Null if out of range. */
 export function toBs(iso: string): Bs | null {
   const [y, m, d] = iso.split('-').map(Number)
   let n = Math.round((Date.UTC(y, m - 1, d) - START) / DAY)

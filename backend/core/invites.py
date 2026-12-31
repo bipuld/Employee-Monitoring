@@ -1,4 +1,4 @@
-"""Email addresses that are proven, and invitations to join a company."""
+"""Email verification and company invitations."""
 import hashlib
 import secrets
 from datetime import timedelta
@@ -37,12 +37,12 @@ def tidy(email):
 
 
 def owner_of(email):
-    """Whoever has this address: proven, or in use to sign in. Nobody can take that away from someone at work."""
+    """Return the user who owns this address, either verified or used to sign in."""
     return User.objects.filter(email=email).filter(Q(email_verified=True) | Q(is_active=True)).first()
 
 
 def give_email(user, email):
-    """After proof. A closed account that only wrote the address down has to give it up."""
+    """Assign a verified address, taking it from inactive accounts that never verified it."""
     User.objects.filter(email=email, email_verified=False).exclude(pk=user.pk).update(email=None)
     old = user.email if user.email_verified else None
     user.email, user.email_verified = email, True
@@ -63,7 +63,7 @@ def send_code(email, purpose, language, user=None):
     code = f"{secrets.randbelow(10**6):06d}"
     entry = EmailCode.objects.create(email=email, purpose=purpose, user=user, code_hash=make_password(code))
     ticket = signing.dumps(entry.pk, salt=TICKET)
-    # Someone who is registered already is told so by email, not on the screen of whoever is asking.
+    # Tell existing users by email instead of in the response, to avoid account enumeration.
     if purpose == "register" and owner_of(email):
         mail.later(email, "known", language, who=mail.person(owner_of(email)))
     else:
@@ -72,7 +72,7 @@ def send_code(email, purpose, language, user=None):
 
 
 def use_code(email, purpose, code, user=None):
-    """Right once, for ten minutes, with five tries. Only the newest one counts."""
+    """Codes are single-use, valid for ten minutes and allow five attempts. Only the latest is valid."""
     with transaction.atomic():
         entry = EmailCode.objects.select_for_update().filter(
             email=email, purpose=purpose, user=user, created_at__gte=timezone.now() - timedelta(minutes=CODE_MINUTES),
@@ -87,7 +87,7 @@ def use_code(email, purpose, code, user=None):
 
 
 class CodeSentView(APIView):
-    """The email leaves in the background. The screen asks here whether it failed."""
+    """Delivery status of a code email, polled by the client."""
 
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "public"
 
@@ -101,7 +101,7 @@ class CodeSentView(APIView):
 
 
 class RegisterCodeView(APIView):
-    """Before a new company: proves the email address."""
+    """Send a verification code before registering a company."""
 
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "code"
 
@@ -117,7 +117,7 @@ class RegisterCodeView(APIView):
 
 
 class MyEmailView(APIView):
-    """A new address counts after the code from it. The password is asked, because this address can reset it."""
+    """Change the email after verifying it. Requires the password, since this address can reset it."""
 
     throttle_scope = "login"
 
@@ -157,12 +157,12 @@ def fingerprint(token):
 
 
 def post_invitation(invitation, request):
-    """A new link each time. The one from the email before stops working."""
+    """Issue a new link and invalidate the previous one."""
     token = secrets.token_urlsafe(32)
     invitation.fingerprint, invitation.sends = fingerprint(token), invitation.sends + 1
     invitation.sent_at = timezone.now()
     invitation.expires_at = invitation.sent_at + timedelta(hours=HOURS)
-    # After the #, so the link's secret does not end up in the log of any server.
+    # Token goes in the URL fragment so it never reaches server logs.
     link = request.build_absolute_uri("/join") + f"#{token}"
     if settings.DEBUG and not (settings.WEB_APP / "index.html").is_file():
         link = link.replace(":8000/join", ":5173/join")  # while developing, the portal has its own address
@@ -271,7 +271,7 @@ def by_token(token, lock=False):
 
 
 class InvitationOpenView(APIView):
-    """What the invitation says, for whoever holds the link. Opening it changes nothing, so mail scanners do no harm."""
+    """Invitation details for the join page. Read-only, so link scanners cannot consume it."""
 
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "public"
 
@@ -282,7 +282,7 @@ class InvitationOpenView(APIView):
 
 
 class JoinView(APIView):
-    """Makes the account. The company, the role and the email come from the invitation, never from the form."""
+    """Create the account. Company, role and email come from the invitation, never from the request."""
 
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "login"
 

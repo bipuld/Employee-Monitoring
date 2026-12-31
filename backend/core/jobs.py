@@ -1,11 +1,11 @@
-"""Puts slow work into Celery, so nobody waits for a mail server, a push service or a webhook.
+"""Runs slow work (email, push, webhooks) in the background through Celery.
 
-Two ways to run it, the same tasks in both:
+Two modes, using the same tasks:
 
-- Inside: without CELERY_BROKER_URL the server process works through its own queue in the background.
-  Nothing to install, which suits a Windows computer and a free host with a single process.
-  What is waiting is lost when the process stops.
-- Worker: with CELERY_BROKER_URL (Redis), `celery -A config worker -B` does it in a process of its own.
+- In-process: without CELERY_BROKER_URL the web process runs its own worker threads.
+  No extra services needed, good for development and single-process hosting.
+  Queued jobs are lost when the process stops.
+- Worker: with CELERY_BROKER_URL (Redis), run `celery -A config worker -B` separately.
 """
 import logging
 import threading
@@ -21,7 +21,7 @@ _inside = None
 
 
 def start():
-    """The worker and the clock inside this process, once."""
+    """Start the in-process worker and scheduler once."""
     global _inside
     if not settings.CELERY_INSIDE:
         return
@@ -32,7 +32,7 @@ def start():
 
         current_app.loader.import_default_modules()
         worker = current_app.WorkController(
-            hostname="inside@karya", pool="threads", concurrency=THREADS, loglevel="WARNING", quiet=True,
+            hostname="inside@sms", pool="threads", concurrency=THREADS, loglevel="WARNING", quiet=True,
             without_heartbeat=True, without_mingle=True, without_gossip=True, optimization="fair",
         )
         _inside = threading.Thread(target=worker.start, name="celery", daemon=True)
@@ -49,10 +49,10 @@ def state():
 
 
 def run(task, *args, **options):
-    """Hands the work over and returns at once. If the queue cannot be reached, a thread does it instead."""
+    """Queue a job without blocking. Falls back to a thread if the broker is unreachable."""
     start()
     try:
-        # Codes and links are in the arguments, so nothing that shows tasks gets to see them.
+        # Arguments may contain codes and links, so hide them from task monitoring.
         task.apply_async(args, argsrepr="(hidden)", kwargsrepr="{}", **options)
     except (OperationalError, OSError) as e:
         log.error("The task queue is not reachable: %s", type(e).__name__)

@@ -20,7 +20,7 @@ export function skyIcon(symbol = ''): IconName {
 const minutes = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 const Peak = ({ left, size, color }: { left: `${number}%`; size: number; color: string }) => <View style={{ position: 'absolute', bottom: 0, left, width: 0, height: 0, borderLeftWidth: size, borderRightWidth: size, borderBottomWidth: size * 0.62, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: color }} />;
 
-/** Time, date in both calendars, place and weather at the office. A tap opens the calendar. */
+/** Time, date in both calendars and office weather. Opens the calendar. */
 export function DayCard({ now }: { now: Date }) {
   const soon = useSoon().data;
   const w = useWeather().data;

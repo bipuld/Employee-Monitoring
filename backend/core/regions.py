@@ -1,4 +1,4 @@
-"""What differs between countries: money, distance, time, phone numbers and where places are searched.
+"""Country-specific formats: currency, distance, time and phone numbers.
 
 The facts are in data/countries.json, one line per country. The app has the same file in mobile/src/lib.
 """
@@ -74,7 +74,7 @@ def amount(n, company, sign=True):
 
 
 def clean_phone(typed, country=None):
-    """One way of writing each number: (212) 555-0142 becomes +12125550142.
+    """Normalise a phone number: (212) 555-0142 becomes +12125550142.
 
     Nepali numbers stay short, 98XXXXXXXX, as accounts there have always been. What cannot be
     a number is only stripped, so that the usual check can refuse it.

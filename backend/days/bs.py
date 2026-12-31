@@ -1,4 +1,4 @@
-"""Bikram Sambat, the calendar of Nepal.
+"""Bikram Sambat (Nepali calendar) conversion.
 
 The length of each month is set by the calendar committee, not by a formula, so it comes from a table: one digit
 a month, the days above 29. Two open calendar libraries agree on it. Years after SETTLED may still be corrected.

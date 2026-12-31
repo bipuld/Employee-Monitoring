@@ -1,4 +1,4 @@
-"""Accounts, the company, the list of notifications, and the built portal."""
+"""Accounts, company settings, notifications and the built portal."""
 import secrets
 
 import segno
@@ -24,14 +24,14 @@ from .serializers import CompanySerializer, NotificationSerializer, RegisterSeri
 
 
 class IsMember(BasePermission):
-    """Everyone of a company."""
+    """Any signed-in user of a company."""
 
     def has_permission(self, request, view):
         return bool(request.user.is_authenticated and request.user.company_id)
 
 
 class IsManager(IsMember):
-    """The owner and the IT manager."""
+    """Owners and IT managers."""
 
     def has_permission(self, request, view):
         return super().has_permission(request, view) and request.user.manages
@@ -64,7 +64,7 @@ def signed_in(user, status=200):
 
 
 class RegisterView(APIView):
-    """Creates a company and its owner. Everyone else joins by invitation."""
+    """Register a company with its owner. Staff join by invitation."""
 
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "register"
 
@@ -84,7 +84,7 @@ class AuthOptionsView(APIView):
 
 
 class ForgotView(APIView):
-    """Emails or texts a code. The answer is the same whether or not there is an account."""
+    """Send a reset code. The response is the same for unknown accounts."""
 
     permission_classes, authentication_classes, throttle_scope = [AllowAny], [], "code"
 
@@ -130,7 +130,7 @@ class ChangePasswordView(APIView):
 
 
 class AuthenticatorView(APIView):
-    """Links an authenticator app, to reset a forgotten password with its codes."""
+    """Set up an authenticator app for password resets."""
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
@@ -138,7 +138,7 @@ class AuthenticatorView(APIView):
 
     @extend_schema(request=inline_serializer("AuthenticatorStart", {"password": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
     def post(self, request):
-        """A new secret. It counts only after a first code (PUT)."""
+        """Create a new secret. It becomes active after confirming a code (PUT)."""
         user = self.owner(request)
         if user.totp_on:
             return Response({"code": "already_on"}, status=409)
@@ -204,7 +204,7 @@ class CompanyView(APIView):
 
 
 def company_changed(company):
-    """Every open app shows the new name, logo and colour."""
+    """Notify clients about changed company branding."""
     tell_many((pk, {"type": "company"}) for pk in company.users.filter(is_active=True).values_list("pk", flat=True))
 
 
@@ -213,7 +213,7 @@ class CompanyLogoView(APIView):
 
     @extend_schema(request=inline_serializer("Logo", {"logo": serializers.CharField()}), responses=CompanySerializer)
     def put(self, request):
-        """A PNG, JPEG or WebP in base64, up to 1 MB. The apps make it small before sending."""
+        """Base64 PNG, JPEG or WebP, up to 1 MB. Clients resize it before upload."""
         kind, data = picture(request.data.get("logo"))
         company = request.user.company
         with transaction.atomic():
@@ -239,7 +239,7 @@ def logo_file(request, token):
 
 
 class MemberView(APIView):
-    """A manager gives someone another role, or closes their account."""
+    """Change a member's role or deactivate their account."""
 
     permission_classes = [IsManager]
 
@@ -282,7 +282,7 @@ class NotificationsView(generics.ListAPIView):
 
     @extend_schema(request=inline_serializer("ReadNotices", {"ids": serializers.ListField(child=serializers.IntegerField(), required=False)}), responses={204: None})
     def post(self, request):
-        """Marks these as read, or all of them."""
+        """Mark the given notifications, or all, as read."""
         rows = request.user.notifications.filter(read_at=None)
         if "ids" in request.data:
             rows = rows.filter(pk__in=serializers.ListField(child=serializers.IntegerField(), max_length=500).run_validation(request.data["ids"]))
@@ -296,7 +296,7 @@ class PushDeviceView(APIView):
         token = str(request.data.get("token", ""))
         if not token.startswith(("ExponentPushToken[", "ExpoPushToken[")) or len(token) > 200:
             raise ValidationError({"token": ["Not an Expo push token."]})
-        # A shared phone belongs to whoever signed in last.
+        # On a shared phone, the token belongs to the last signed-in user.
         PushDevice.objects.update_or_create(token=token, defaults={"user": request.user})
         return Response(status=204)
 
@@ -322,11 +322,11 @@ def healthz(request):
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
         rest.database_answered()
-    return JsonResponse({"ok": True, "app": "karya"})
+    return JsonResponse({"ok": True, "app": "sms"})
 
 
 def web_app(request, path=""):
-    """The portal, once it has been built (`npm run build` in portal/)."""
+    """Serve the built portal (`npm run build` in portal/)."""
     page = settings.WEB_APP / "index.html"
     if not page.is_file():
         if path:

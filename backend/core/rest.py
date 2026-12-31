@@ -1,11 +1,11 @@
-"""Lets a cloud database sleep while nobody works (DATABASE_RESTS=1).
+"""Lets a cloud database go idle when the system is not in use (DATABASE_RESTS=1).
 
-Free databases count the hours they are awake. The jobs in the background look
-often, so they would keep it awake day and night. With this switched on they
-pause once nobody has used the system for a few minutes, and go on when somebody
-does, when the next alarm is due, or at the latest after LONGEST.
+Free database plans are billed by active hours, and the periodic jobs would keep
+the database active around the clock. When enabled, the jobs pause a few minutes
+after the last request and resume on the next request, when the next alarm is
+due, or after LONGEST at the latest.
 
-It is kept in memory, so it is only for one server process without Redis.
+State is kept in memory, so this only works with a single process.
 """
 import time
 
@@ -25,25 +25,25 @@ def visit():
 
 
 def pausing(job):
-    """Whether this job can be left out now."""
+    """Whether the job can be skipped for now."""
     if not settings.DATABASE_RESTS:
         return False
     now = time.time()
     if now - _visit < BUSY:
         _next.pop(job, None)
         return False
-    # All jobs wake together, so the database wakes once for all of them.
+    # Jobs share the same time slots, so the database wakes only once for all of them.
     return now < _next.get(job, 0)
 
 
 def done(job, due=None):
-    """The job has run. `due` is the time of its next known work."""
+    """Record a run. `due` is the time of the next known work."""
     slot = (time.time() // LONGEST + 1) * LONGEST
     _next[job] = min(slot, due.timestamp()) if due else slot
 
 
 def database_known():
-    """The hosting company asks every few seconds whether we live. The database is asked once."""
+    """Health checks run every few seconds, so only the first one queries the database."""
     return settings.DATABASE_RESTS and _answered
 
 

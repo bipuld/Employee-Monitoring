@@ -1,4 +1,4 @@
-"""What is on which day for one person, and the reminders."""
+"""Calendar entries per user, and event reminders."""
 from datetime import date, datetime, timedelta
 
 from django.db import transaction
@@ -22,7 +22,7 @@ def nepali(company):
 
 
 def _dates(entry, first, last):
-    """The first days on which it happens within the span. A yearly event starts with its own date."""
+    """Start dates of an event within the range, including yearly repeats."""
     if not entry.yearly:
         return [entry.date]
     out = []
@@ -53,10 +53,10 @@ def may_change(user, entry):
 
 
 def happenings(company, first, last, user=None):
-    """Festivals and events in order. Without a user: only what is for everyone."""
+    """Festivals and events in the range. Without a user, only company-wide ones."""
     moved = {(m.key, m.year): m.date for m in Moved.objects.filter(company=company)}
     found = festivals.between(first, last, nepali(company))
-    # One that was moved into the span from outside it, or out of it.
+    # Include festivals whose date was moved into the range.
     for (key, year), day in moved.items():
         if day and first <= day <= last and nepali(company) and not any(f["key"] == key and f["year"] == year for f in found):
             found += [{**f, "year": year} for f in festivals.of_year(year) if f["key"] == key]
@@ -84,7 +84,7 @@ def on(events, day):
 
 
 def show(company, entry=None):
-    """Every open calendar looks again."""
+    """Tell clients to reload the calendar."""
     people = User.objects.filter(company=company, is_active=True)
     if entry and not entry.everyone:
         people = people.filter(pk=entry.created_by_id)
@@ -92,12 +92,12 @@ def show(company, entry=None):
 
 
 def announce(entry, me, today):
-    """A new event for everyone is told at once, so nobody misses one that is entered on the day itself."""
+    """Announce a new company event immediately."""
     if not entry.everyone or entry.date + timedelta(days=entry.days - 1) < today and not entry.yearly:
         return
     people = User.objects.filter(company=entry.company_id, is_active=True).exclude(pk=me.pk)
     notify(people, "event_new", name=me.name, title=entry.title, day=entry.date.isoformat(), person=me.pk)
-    # The reminder that would follow in the same minutes is not needed.
+    # Skip the reminder that would otherwise follow right away.
     lead = (entry.date - today).days
     if lead in entry.remind:
         Told.objects.get_or_create(company_id=entry.company_id, key=f"{entry.date}:{lead}:entry-{entry.pk}")

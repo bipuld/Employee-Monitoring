@@ -12,7 +12,7 @@ flowchart LR
   J --> Mail[Email and push]
   J --> W[Weather]
   D --> Box[Company mailboxes<br/>IMAP and SMTP]
-  D --> AI[Assistant<br/>Claude API]
+  D --> AI[Assistant<br/>optional]
 ```
 
 ## The server, `backend`
@@ -40,5 +40,3 @@ flowchart LR
 Both keep server data in TanStack Query and small local state in Zustand. Company colour: `portal/src/lib/brand.ts` and `mobile/src/lib/theme.ts`.
 
 In the browser the phone app rings only while its tab is open. On a real phone the alarm is handed to Android or iOS and rings with the app closed. That needs a build of the app, Expo Go is not enough. GitHub makes one after every change, see [DEPLOY.md](DEPLOY.md).
-
-A few internal names still say `karya`, the working title. They are not shown to anyone.

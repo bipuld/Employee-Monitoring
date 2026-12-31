@@ -79,7 +79,7 @@ function handle(m: Message) {
   }
 }
 
-/** Keeps this tab up to date while someone is signed in: once, at the top of the app. */
+/** Maintains the live WebSocket connection. Use once, at the root of the app. */
 export function useLive(user?: number) {
   useEffect(() => {
     if (!user) return

@@ -11,7 +11,7 @@ const DAY = 86400000;
 export const cache = new QueryClient({
   defaultOptions: { queries: { staleTime: 20000, gcTime: 7 * DAY, retry: (n, e) => n < 2 && e instanceof ApiError && (e.status === 0 || e.status >= 500) } },
 });
-/** Tasks and messages stay readable without internet. */
+/** Persist queries for offline use. */
 export const persister = createAsyncStoragePersister({ storage: AsyncStorage, key: 'cache' });
 export function forgetData() {
   cache.clear();
@@ -39,7 +39,7 @@ export const usePerson = (id?: number | null) => usePeople().data?.find((p) => p
 export const useNotices = () => useQuery({ queryKey: ['notices'], queryFn: () => api<Page<Notice> & { unread: number }>('/api/notifications/') });
 export const useAlarms = () => useQuery({ queryKey: ['alarms'], queryFn: () => api<Task[]>('/api/alarms/'), refetchInterval: 60000 });
 
-/** Whether the assistant is set up on the server. */
+/** Whether the assistant is enabled on the server. */
 export const useAi = () => !!useQuery({ queryKey: ['ai'], staleTime: 300000, queryFn: () => api<{ on: boolean }>('/api/ai/') }).data?.on;
 export async function draftTask(text: string): Promise<Partial<TaskInput>> {
   const { people, everyone, ...d } = await api<Draft>('/api/ai/task/', { method: 'POST', body: { text }, wait: 90000 });
@@ -65,7 +65,7 @@ export const useMail = (folder: Folder, uid: number, pictures = false) =>
       return mail;
     },
   });
-/** `null` takes it off the lists. */
+/** Update a task in all cached lists, or remove it when `null`. */
 export const patchMail = (uid: number, by: Partial<MailHead> | null) =>
   cache.setQueriesData<{ pages: MailPage[]; pageParams: unknown[] }>({ queryKey: ['mails'] }, (d) => d && { ...d, pages: d.pages.map((p) => ({ ...p, messages: by ? p.messages.map((m) => (m.uid === uid ? { ...m, ...by } : m)) : p.messages.filter((m) => m.uid !== uid) })) });
 
@@ -78,7 +78,7 @@ export const useAddTask = () => useMutation({ mutationFn: (body: Partial<TaskInp
 export const useEditTask = () =>
   useMutation({ mutationFn: ({ id, ...body }: Partial<TaskInput> & { id: number }) => api<TaskDetail>(`/api/tasks/${id}/`, { method: 'PATCH', body }), onSuccess: keep });
 export const useDropTask = () => useMutation({ mutationFn: (id: number) => api(`/api/tasks/${id}/`, { method: 'DELETE' }), onSuccess: tasksChanged, onError: fail });
-/** take, comments, steps. */
+/** Task sub-actions: take, comments, steps. */
 export const useTaskAction = () =>
   useMutation({
     mutationFn: ({ id, path, body, method = 'POST' }: { id: number; path: string; body?: unknown; method?: string }) => api<TaskDetail>(`/api/tasks/${id}/${path}/`, { method, body }),
@@ -90,7 +90,7 @@ export const useTaskAction = () =>
     },
   });
 
-/** Shown at once in every list, and put right by the answer. */
+/** Optimistic update, reconciled with the server response. */
 export async function setStatus(task: Pick<Task, 'id' | 'title' | 'status'>, status: Status, quiet = false) {
   const before = task.status;
   cache.setQueriesData<Task[]>({ queryKey: ['tasks'] }, (all) => all?.map((t) => (t.id === task.id ? { ...t, status, done_at: status === 'done' ? new Date().toISOString() : null } : t)));

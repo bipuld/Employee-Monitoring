@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from manage import use_own_python
 
 FILE = Path(__file__).resolve().parent / ".env.live"
-# These are for your own computer, or would fill the live database with examples.
+# Development-only commands.
 NEVER = {"runserver", "test", "testserver", "seed", "makemigrations"}
 CAREFUL = {"flush", "migrate", "loaddata"}
 MOST_ROWS = 200
@@ -41,7 +41,7 @@ def setup():
 
 
 def connect():
-    """Points Django at the live database. Returns its name and host, never the password."""
+    """Configure Django for the live database. Returns its name and host."""
     if not FILE.is_file():
         sys.exit("First run: python live.py setup")
     for line in FILE.read_text(encoding="utf-8-sig").splitlines():
@@ -132,7 +132,7 @@ def main():
     if args[0] == "setup":
         setup()
         return
-    # Django finds the command after its own options too, so look at every word.
+    # The command may follow global options, so check every argument.
     if NEVER & set(args) and args[0] not in ("shell", "query"):
         sys.exit("This command is only for your own computer: python manage.py ...")
     name, host = connect()

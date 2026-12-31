@@ -22,7 +22,7 @@ folders = serializers.ChoiceField(FOLDERS)
 
 
 class MailView(APIView):
-    """Everything here is about the mailbox of the person who asks. There is no way to name another one."""
+    """Base view, always bound to the mailbox of the current user."""
 
     permission_classes = [IsMember]
 
@@ -45,7 +45,7 @@ class MailView(APIView):
 
 
 class ConnectView(MailView):
-    """Whether this person has a company mailbox, and signing it in or out."""
+    """Mailbox status, connect and disconnect."""
 
     def get_throttles(self):
         self.throttle_scope = "login" if self.request.method == "POST" else None
@@ -128,7 +128,7 @@ SECRET, LINK_SECONDS = "mail-file", 1800
 
 
 def mail_file(request, token):
-    """A file, from a link that works for half an hour. Browsers and phones cannot send the sign-in with a download."""
+    """Download an attachment through a signed link, valid for 30 minutes."""
     try:
         user, folder, uid, n = signing.loads(token, salt=SECRET, max_age=LINK_SECONDS)
         account = MailAccount.objects.select_related("user__company").get(user=user, user__is_active=True, broken=False)
@@ -137,7 +137,7 @@ def mail_file(request, token):
         raise Http404 from e
     except box.MailProblem as e:
         return HttpResponse(e.detail, status=404 if e.code == "gone" else 502, content_type="text/plain")
-    # Always as a download: a file from a stranger never opens as a page of this site.
+    # Always sent as a download, so attachments cannot run on this origin.
     answer = HttpResponse(data, content_type="application/octet-stream")
     answer.headers["Content-Disposition"] = content_disposition_header(True, re.sub(r"[\x00-\x1f/\\]", "_", name) or "file")
     answer.headers["X-Content-Type-Options"], answer.headers["Cache-Control"] = "nosniff", "private, no-store"

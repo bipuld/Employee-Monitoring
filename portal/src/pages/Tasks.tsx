@@ -15,7 +15,7 @@ const COLUMNS: Status[] = ['todo', 'doing', 'blocked', 'done']
 export function Tasks() {
   const user = me()!
   const [scope, setScope] = useState<Scope>(user.manages ? 'all' : 'mine')
-  const [look, setLook] = useState<'list' | 'board'>(() => (localStorage.getItem('karya-tasks') === 'list' ? 'list' : 'board'))
+  const [look, setLook] = useState<'list' | 'board'>(() => (localStorage.getItem('sms-tasks') === 'list' ? 'list' : 'board'))
   const [view, setView] = useState('open')
   const [person, setPerson] = useState('')
   const [text, setText] = useState('')
@@ -27,7 +27,7 @@ export function Tasks() {
       <header className="page-head">
         <h1>Tasks</h1>
         <div className="head-tools">
-          <Pick label="Look" value={look} onChange={(v) => { localStorage.setItem('karya-tasks', v); setLook(v) }} options={[{ value: 'board', label: 'Board', icon: Columns3 }, { value: 'list', label: 'List', icon: Rows3 }]} />
+          <Pick label="Look" value={look} onChange={(v) => { localStorage.setItem('sms-tasks', v); setLook(v) }} options={[{ value: 'board', label: 'Board', icon: Columns3 }, { value: 'list', label: 'List', icon: Rows3 }]} />
         </div>
       </header>
       <div className="filters">
@@ -61,7 +61,7 @@ export function Board({ tasks }: { tasks: Task[] }) {
   return (
     <div className="board">
       {COLUMNS.map((s) => {
-        // Of what is done, the last week is enough here. The list has all of it.
+        // The board shows tasks completed in the last week, the list shows all.
         const here = tasks.filter((t) => t.status === s && (s !== 'done' || (t.done_at && daysFromToday(new Date(t.done_at)) > -7)))
         if (s === 'done') here.sort((a, b) => +new Date(b.done_at!) - +new Date(a.done_at!))
         return (

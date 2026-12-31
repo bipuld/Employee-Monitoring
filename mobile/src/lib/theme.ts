@@ -35,7 +35,7 @@ const contrast = (a: number[], b: number[]) => {
   return (x + 0.05) / (y + 0.05);
 };
 const made = new Map<string, Colors>();
-/** The colours with the one of the company, each made once. As in portal/src/lib/brand.ts. */
+/** Theme colours with the company accent, memoised. Same logic as portal/src/lib/brand.ts. */
 function branded(accent: string, night: boolean): Colors {
   const base = night ? dark : light;
   if (!/^#[0-9a-f]{6}$/i.test(accent)) return base;

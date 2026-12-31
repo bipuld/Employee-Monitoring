@@ -6,7 +6,7 @@ from .views import healthz
 
 
 class HealthCheck:
-    """Answers /healthz before the host name is checked, because a hosting company may ask by an inner address."""
+    """Answer /healthz before host validation, since platforms probe it by internal address."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -20,7 +20,7 @@ class HealthCheck:
 
 
 class ClientAddress:
-    """The limits on sign-in count for each address. Behind Cloudflare only its own header is true, the usual one can be made up."""
+    """Use Cloudflare's client IP for rate limiting, because X-Forwarded-For can be spoofed."""
 
     def __init__(self, get_response):
         self.get_response = get_response

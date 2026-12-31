@@ -10,7 +10,7 @@ import { useAddTask, useSummary, useTasks } from '../lib/queries'
 import { anyTime, clock, daysFromToday, dueText, readWhen } from '../lib/time'
 import type { Task } from '../lib/types'
 
-/** One line is enough: "Call Qatar Airways tomorrow 5pm" sets the day, the hour and an alarm. */
+/** Quick add: "Call Qatar Airways tomorrow 5pm" sets the due date and an alarm. */
 function QuickAdd() {
   const [text, setText] = useState('')
   const [ring, setRing] = useState(true)
@@ -113,14 +113,14 @@ export const List = ({ title, tasks, bad }: { title: string; tasks: Task[]; bad?
 
 function AskPermit() {
   const [state, setState] = useState(permit)
-  const [later, setLater] = useState(() => localStorage.getItem('karya-permit') === 'later')
+  const [later, setLater] = useState(() => localStorage.getItem('sms-permit') === 'later')
   if (state !== 'ask' || later) return null
   return (
     <div className="banner banner-ask">
       <BellRing size={18} />
       <span>Let the browser show alarms and messages when this tab is in the background.</span>
       <Button small kind="main" onClick={() => void askPush().then(setState)}>Allow</Button>
-      <Button small kind="quiet" onClick={() => { localStorage.setItem('karya-permit', 'later'); setLater(true) }}>Not now</Button>
+      <Button small kind="quiet" onClick={() => { localStorage.setItem('sms-permit', 'later'); setLater(true) }}>Not now</Button>
     </div>
   )
 }

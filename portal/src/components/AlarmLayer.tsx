@@ -10,7 +10,7 @@ import type { Task } from '../lib/types'
 
 const TOO_OLD = 10 * 60000
 
-/** Rings over everything until someone stops it, snoozes it or finishes the task. */
+/** Full-screen alarm until it is stopped, snoozed or the task is done. */
 export function AlarmLayer() {
   const { data } = useAlarms()
   const [now, setNow] = useState(() => new Date())
@@ -19,7 +19,7 @@ export function AlarmLayer() {
   const act = useTaskAction()
   const box = useRef<HTMLDialogElement>(null)
 
-  // Rings on the second by this computer's clock, also if the server is a little behind.
+  // Use the local clock so the alarm rings on time even if the server is slightly late.
   const due = (t: Task) => t.alarm === 'ringing' || (t.alarm === 'set' && !!t.alarm_at && +new Date(t.alarm_at) <= +now && +now - +new Date(t.alarm_at) < TOO_OLD)
   const ringing = data?.filter(due) ?? []
   const next = data?.filter((t) => !due(t) && t.alarm_at && +new Date(t.alarm_at) > +now).map((t) => +new Date(t.alarm_at!)).sort((a, b) => a - b)[0]
@@ -43,7 +43,7 @@ export function AlarmLayer() {
       document.title = title
     }
   }, [on])
-  // Someone in a call sees the alarm but does not hear it in their ear.
+  // Mute the alarm sound during a call.
   useEffect(() => {
     if (!on || calling) return
     loop('alarm')

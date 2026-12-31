@@ -80,7 +80,7 @@ export function Shell() {
   )
 }
 
-/** Waits a moment, so a short reconnect does not flash. */
+/** Delayed, so short reconnects do not flicker. */
 const Offline = () => (
   <div className="banner banner-late" role="status">
     <WifiOff size={16} />

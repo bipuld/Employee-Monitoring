@@ -13,7 +13,7 @@ export const REPEAT: Record<Repeat, string> = { none: 'Does not repeat', daily: 
 export const finished = (t: Task) => t.status === 'done' || t.status === 'cancelled'
 export const isLate = (t: Task) => !finished(t) && !!t.due_at && new Date(t.due_at) < new Date()
 
-/** The task stands in the address, so it can be opened over any page, linked and left with Back. */
+/** The open task is stored in the URL, so it can be linked and closed with Back. */
 export function useOpenTask() {
   const [, set] = useSearchParams()
   return (id: number) =>
@@ -25,7 +25,7 @@ export function useOpenTask() {
 
 export function Tick({ task }: { task: Task }) {
   const done = task.status === 'done'
-  // A group task is done when everyone has finished. Nobody ticks it for the others.
+  // Group tasks complete automatically when all members are done.
   if (task.group) return <Progress task={task} />
   if (task.removed) return <span className="tick tick-off"><Ban size={13} /></span>
   return (

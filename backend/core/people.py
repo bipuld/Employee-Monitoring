@@ -1,4 +1,4 @@
-"""Profiles: the photo, name and line about themselves that everyone in a company sees."""
+"""Staff directory: profiles, photos and reactions."""
 import secrets
 
 from django.db import transaction
@@ -22,7 +22,7 @@ def photo_path(user):
 
 
 def card(user):
-    """What colleagues may see. Phone numbers are added for managers alone."""
+    """Public profile fields. Phone numbers are included for managers only."""
     return {"id": user.pk, "name": user.name, "role": user.role, "role_name": user.get_role_display(), "about": user.about, "photo": photo_path(user)}
 
 
@@ -31,7 +31,7 @@ def liked(user):
 
 
 def show(user):
-    """Every open app of the company changes at once."""
+    """Notify all connected clients of the company."""
     _send(staff_group(user.company_id), {"type": "person", "person": {**card(user), "reactions": liked(user)}})
 
 
@@ -85,7 +85,7 @@ class MyPhotoView(APIView):
 
 
 class PhotoReactView(APIView):
-    """A sign for a colleague's profile photo."""
+    """React to a colleague's profile photo."""
 
     permission_classes = [IsMember]
 
@@ -102,7 +102,7 @@ class PhotoReactView(APIView):
 
 
 def photo_file(request, token):
-    """Images cannot sign in, so the address itself is the key. It stops working when the photo changes."""
+    """Serve a photo by its secret URL, since <img> requests cannot send a token."""
     data = ProfilePhoto.objects.filter(user__photo=token).values_list("data", flat=True).first()
     if data is None:
         raise Http404

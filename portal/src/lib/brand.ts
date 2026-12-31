@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useSession } from './api'
 import { useLook } from './store'
 
-/** Used until a company chooses its own colour. */
+/** Default accent colour. */
 export const USUAL = '#2F6BFF'
 const NAME = 'Staff Management System'
 
@@ -17,7 +17,7 @@ const contrast = (a: number[], b: number[]) => {
   const [x, y] = [light(a), light(b)].sort((m, n) => n - m)
   return (x + 0.05) / (y + 0.05)
 }
-/** The same colour, lighter or darker, until it can be read on this ground. */
+/** Adjust a colour until it has enough contrast on the background. */
 function readable(color: number[], ground: number[]) {
   const to = light(ground) < 0.2 ? 255 : 0
   let c = color
@@ -34,7 +34,7 @@ export function paintBrand(accent: string) {
   root.style.setProperty('--sun-lit', hex(readable(c, dark ? [35, 43, 59] : [255, 255, 255])))
 }
 
-/** Name, colour and icon of the company whose people are signed in. */
+/** Apply the company's name, accent and icon to the page. */
 export function useBrand() {
   const user = useSession((s) => s.user)
   const look = useLook((s) => s.look)
@@ -45,7 +45,7 @@ export function useBrand() {
   }, [user?.company_accent, user?.company_name, user?.company_logo, look])
 }
 
-/** A logo as a small PNG, and the colour that is most of it, apart from white, grey and black. */
+/** Resize a logo to PNG and pick its dominant colour, ignoring white, grey and black. */
 export async function readLogo(file: File): Promise<{ logo: string; accent: string }> {
   const image = await createImageBitmap(file)
   const part = Math.min(1, 512 / Math.max(image.width, image.height))

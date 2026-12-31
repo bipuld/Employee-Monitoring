@@ -4,7 +4,7 @@ import type { User } from './types'
 
 interface Tokens { access: string; refresh: string }
 
-const KEY = 'karya-session'
+const KEY = 'sms-session'
 function stored(): { tokens: Tokens; user: User } | null {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? 'null')
@@ -15,7 +15,7 @@ function stored(): { tokens: Tokens; user: User } | null {
 
 export const useSession = create<{ user: User | null; tokens: Tokens | null }>(() => stored() ?? { user: null, tokens: null })
 useSession.subscribe((s) => (s.tokens && s.user ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY)))
-// Another tab signed in, signed out or refreshed. Each refresh token works once, so all tabs share the newest.
+// Sync the session between tabs, because refresh tokens are single-use.
 window.addEventListener('storage', (e) => {
   if (e.key !== KEY) return
   const now = stored()
@@ -27,12 +27,12 @@ export const setUser = (user: User) => useSession.setState({ user })
 export const startSession = (r: Tokens & { user: User }) => useSession.setState({ tokens: { access: r.access, refresh: r.refresh }, user: r.user })
 export const clearSession = () => useSession.setState({ tokens: null, user: null })
 
-/** `status` 0: the server could not be reached. */
+/** API error. `status` is 0 when the server is unreachable. */
 export class ApiError extends Error {
   constructor(public status: number, public body: Record<string, unknown> = {}) {
     super(`API ${status}`)
   }
-  /** The server's message for a field, or its first message of any kind. */
+  /** Error message for a field, or the first message. */
   field(name?: string): string | undefined {
     const value = name ? this.body[name] : Object.entries(this.body).find(([k]) => k !== 'code')?.[1]
     const first = Array.isArray(value) ? value[0] : value
@@ -68,7 +68,7 @@ async function send(path: string, { method = 'GET', body, raw, auth = true, wait
 }
 
 let refreshing: Promise<boolean> | null = null
-/** One refresh at a time, across all tabs of this browser. */
+/** Only one refresh at a time across all tabs. */
 function refresh() {
   refreshing ??= (async () => {
     const used = useSession.getState().tokens?.refresh
@@ -90,7 +90,7 @@ function refresh() {
       useSession.setState({ tokens: { ...now, ...(await r.json()) } })
       return true
     }
-    return navigator.locks ? navigator.locks.request('karya-refresh', work) : work()
+    return navigator.locks ? navigator.locks.request('sms-refresh', work) : work()
   })().finally(() => {
     refreshing = null
   })
@@ -112,5 +112,5 @@ export async function api<T = void>(path: string, options: Options = {}): Promis
 
 export const post = <T = void>(path: string, body?: unknown) => api<T>(path, { method: 'POST', body })
 
-/** What someone signs in with: a phone number without spaces, or an email address. */
+/** Normalise a phone number or email address typed by the user. */
 export const account = (typed: string) => (typed.includes('@') ? typed.trim() : typed.replace(/[\s().-]/g, ''))

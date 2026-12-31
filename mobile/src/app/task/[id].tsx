@@ -36,7 +36,7 @@ function Fact({ icon, label, children, bad }: { icon: IconName; label: string; c
 
 const moment = (iso: string) => `${new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${clock(new Date(iso))}`;
 
-/** Who has opened, started and finished it. */
+/** Progress of each group member. */
 function People({ task }: { task: TaskDetail }) {
   const c = useColors();
   const rank = (p: Part) => (p.removed ? 9 : { blocked: 0, todo: 1, doing: 2, done: 3, cancelled: 4 }[p.status]) - (p.status === 'todo' && !p.seen_at ? 0.5 : 0);

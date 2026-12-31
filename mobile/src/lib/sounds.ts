@@ -12,14 +12,14 @@ const files = {
 type Name = keyof typeof files;
 const players: Partial<Record<Name, AudioPlayer>> = {};
 const looping = new Set<Name>();
-/** Pause first, then buzz, pause, buzz. */
+/** Vibration pattern, starting with a pause. */
 const BUZZ: Partial<Record<Name, number[]>> = { alarm: [0, 900, 500, 900, 1100], ring: [0, 700, 900], notice: [0, 240], note_drop: [0, 120, 90, 160] };
 
-/** Sound is a help, never a reason to fail: browsers block it until the first click. */
+/** Playback errors are ignored. Browsers block audio until the first interaction. */
 function start(name: Name, loop: boolean) {
   try {
     const p = (players[name] ??= createAudioPlayer(files[name]));
-    // An alarm sounds with the ring switch off too, as the phone's own alarm does.
+    // Play in silent mode too, like the system alarm.
     if (Platform.OS !== 'web') void setAudioModeAsync({ playsInSilentMode: name === 'alarm', interruptionMode: name === 'alarm' ? 'doNotMix' : 'mixWithOthers' }).catch(() => undefined);
     p.loop = loop;
     void Promise.resolve(p.seekTo(0)).then(() => (loop && !looping.has(name) ? undefined : p.play())).catch(() => undefined);

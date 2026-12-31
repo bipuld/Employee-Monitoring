@@ -15,7 +15,7 @@ export function Face({ name, photo, size = 32, online }: { name: string; photo?:
     </span>
   )
 }
-/** The face of a colleague, with the newest photo. */
+/** Avatar with the latest photo of a colleague. */
 export function Who({ id, name, size, dot }: { id?: number | null; name?: string; size?: number; dot?: boolean }) {
   const p = usePerson(id)
   return <Face name={p?.name ?? name ?? '?'} photo={p?.photo} size={size} online={dot && p?.online} />
@@ -81,13 +81,13 @@ export function Switch({ label, hint, on, onChange }: { label: string; hint?: st
   )
 }
 
-/** The browser's own dialog: it keeps the focus inside, closes with Escape and gives the focus back. */
+/** Native <dialog>, which handles focus trapping and Escape. */
 export function Sheet({ title, onClose, children, side, wide }: { title: string; onClose: () => void; children: ReactNode; side?: boolean; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const box = ref.current
     if (box && !box.open) box.showModal()
-    // The browser would choose the close button. In a form, one wants to start writing.
+    // Focus the first field instead of the close button.
     box?.querySelector<HTMLElement>('.form :is(input, textarea, select):not([readonly])')?.focus()
     return () => box?.close()
   }, [])
@@ -138,7 +138,7 @@ export function Trouble({ retry }: { retry: () => void }) {
   )
 }
 
-/** The mark of the product, for whoever has no logo yet: a person who has done it. */
+/** Product logo, used when the company has none. */
 export function Mark({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden className="mark">
@@ -148,6 +148,6 @@ export function Mark({ size = 32 }: { size?: number }) {
     </svg>
   )
 }
-/** On white, because most logos are drawn for paper. */
+/** Company logo on a white background, since most logos expect one. */
 export const Logo = ({ src, size = 40 }: { src?: string; size?: number }) =>
   src ? <span className="logo" style={{ height: size, minWidth: size }}><img src={src} alt="" /></span> : <Mark size={size} />

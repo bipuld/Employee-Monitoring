@@ -8,7 +8,7 @@ import { useDesks, usePeople, useTaskAction, useTasks } from '../lib/queries'
 import { newTask } from '../lib/store'
 
 export const DESK_ICON: Record<string, LucideIcon> = { it_manager: MonitorCog, reservation: TicketsPlane, call: PhoneCall, messenger: MessageCircle, video: Video, staff: UsersRound }
-/** What each desk is there for, for whoever is about to send it something. */
+/** Desk descriptions. */
 const FOR: Record<string, string> = {
   it_manager: 'Computers, printers, accounts and anything technical.',
   reservation: 'Tickets: booking, changing, cancelling.',

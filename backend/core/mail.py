@@ -1,4 +1,4 @@
-"""Email: invitations, codes and news about an account.
+"""Transactional email: invitations, codes and account notices.
 
 Through any mail server (Gmail with an app password), or through Brevo over HTTPS where the hosting
 company blocks mail ports, as Render does on its free plan. Without either, the app works without email.
@@ -46,7 +46,7 @@ APP = {
 
 
 def works():
-    """Someone has proven an address with a code from here. Until then nobody is locked out by a key that may be wrong."""
+    """True once a user has verified an address with an email sent by this server."""
     from .models import User
 
     if not ready():
@@ -63,7 +63,7 @@ def ready():
 
 
 def person(user, company=""):
-    """Who the email is about: their photo, or the first letter as in the app."""
+    """Name, subtitle and photo shown at the top of an email."""
     return {"name": user.name, "line": company or (user.company.name if user.company else ""), "photo": f"/api/photo/{user.photo}/" if user.photo else ""}
 
 
@@ -71,7 +71,7 @@ TILES = ("#ddd4ff", "#c3f0d7", "#c9e3ff", "#ffe699", "#ffd2d9")
 
 
 def page(language, subject, head, body, foot, code="", button="", link="", who=None, app=()):
-    """The look of the app, in the old kind of HTML that every mail program understands."""
+    """Render the email using table layout and inline styles for mail client support."""
     e, base = escape, settings.PUBLIC_URL
     font = "font-family:Onest,'Segoe UI',Roboto,Helvetica,Arial,'Noto Sans Devanagari',sans-serif"
     top = f'<p style="margin:0;padding:34px 32px;{font};font-size:34px;font-weight:800;color:#ffffff">Staff Management System<span style="color:#86a8ff">.</span></p>'
@@ -142,19 +142,19 @@ def attempt(to, kind, language="en", link="", who=None, **words):
         return "sent"
     except (OSError, smtplib.SMTPException, ValueError) as e:
         log.error("Email could not be sent: %s %s", type(e).__name__, getattr(e, "code", "") or getattr(e, "smtp_code", ""))
-        # A refusal stays one: a wrong key, or an address that does not exist.
+        # Permanent errors, such as a bad key or unknown address, are not retried.
         code = getattr(e, "code", 0) if isinstance(e, urllib.error.HTTPError) else getattr(e, "smtp_code", 0)
         refused = isinstance(e, (ValueError, smtplib.SMTPRecipientsRefused)) or (isinstance(e, urllib.error.HTTPError) and 400 <= code < 500 and code != 429) or 500 <= code < 600 and isinstance(e, smtplib.SMTPResponseException)
         return "never" if refused else "later"
 
 
 def send(*args, **words):
-    """At once, while the caller waits. True when the mail server took it."""
+    """Send synchronously. Return True if the mail server accepted it."""
     return attempt(*args, **words) == "sent"
 
 
 def later(*args, mark=None, **words):
-    """In the background, so nobody waits, and the time an answer takes tells nothing. Tried again if it fails."""
+    """Send in the background with retries. Also keeps response times constant."""
     from . import jobs, tasks
 
     jobs.run(tasks.send_mail, args, words, mark)

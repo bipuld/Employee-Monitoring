@@ -8,7 +8,7 @@ import { api, problem } from '@/lib/api';
 import { useAi, useDashboard, useTasks } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 
-/** The assistant reads the open tasks, never private ones, and says what matters. */
+/** Summary of open tasks from the assistant. Private tasks are excluded. */
 function DayInShort() {
   const on = useAi();
   const go = useMutation({ mutationFn: () => api<{ headline: string; points: string[]; next: string[] }>('/api/ai/day/', { method: 'POST', wait: 90000 }) });

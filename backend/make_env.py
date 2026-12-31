@@ -1,4 +1,4 @@
-"""Writes backend/.env from .env.example, with a secret key of its own. An existing .env is left alone."""
+"""Create backend/.env from .env.example with a random secret key. Keeps an existing file."""
 import secrets
 from pathlib import Path
 

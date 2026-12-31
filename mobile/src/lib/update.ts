@@ -6,22 +6,22 @@ import { create } from 'zustand';
 import { API_URL } from './config';
 
 /**
- * Tells people about a new version of the app. GitHub gives every build a higher number, and the server
- * knows the newest. The app asks when it opens, and every few hours while it is closed.
+ * In-app update check. CI increases the version code with every build and the server reports the
+ * latest one. Checked on startup, and periodically by a background task.
  */
 export interface Newer { code: number; version: string; url: string }
 export const TASK = 'app-update';
 const NOTICE = 'app-update';
 const HOUR = 3600000;
 const mine = Constants.expoConfig?.android?.versionCode ?? 0;
-/** Only the installed Android app of the live server: not the browser, and not while developing. */
+/** Only for release builds on Android that use the live server. */
 const possible = Platform.OS === 'android' && !__DEV__ && API_URL.startsWith('https://');
 
 export const version = Constants.expoConfig?.version ?? '';
 export const useUpdate = create<{ newer: Newer | null; hidden: boolean }>(() => ({ newer: null, hidden: false }));
 let asked = 0;
 
-/** The version after this one, if the server knows of any. */
+/** Return the latest version if it is newer than the installed one. */
 export async function findUpdate(): Promise<Newer | null> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 70000); // a free server may have to wake up first
@@ -45,16 +45,16 @@ async function look() {
     asked = 0; // no connection: asked again when the app comes to the front
   }
 }
-/** "Later" is quiet for a day, for this version. */
+/** Hide the dialog for 24 hours for this version. */
 export function later() {
   const { newer } = useUpdate.getState();
   useUpdate.setState({ hidden: true });
   if (newer) void AsyncStorage.setItem('update-later', `${newer.code} ${Date.now()}`).catch(() => undefined);
 }
-/** The browser downloads the file, and Android asks to install it over this app. Nobody is signed out. */
+/** Open the APK download. Android installs it over the current version. */
 export const getUpdate = (url = useUpdate.getState().newer?.url) => (url ? Linking.openURL(url).catch(() => undefined) : undefined);
 
-/** While the app is open. */
+/** Check in the foreground and register the background task. */
 export function watchUpdates() {
   if (!possible) return () => undefined;
   void look();
@@ -64,7 +64,7 @@ export function watchUpdates() {
   return () => { sub.remove(); clearInterval(timer); };
 }
 
-/** While the app is closed: one notification for each new version. */
+/** Background check. Notifies once per version. */
 export async function tellOfUpdate() {
   if (!possible) return;
   const newer = await findUpdate();

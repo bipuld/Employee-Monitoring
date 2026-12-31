@@ -5,7 +5,7 @@ import { getUpdate, later, useUpdate, watchUpdates } from '@/lib/update';
 import { useColors } from '@/lib/theme';
 import { Button, Mark, Txt } from './ui';
 
-/** "Update available", over whatever is open. */
+/** "Update available" dialog. */
 export function UpdateLayer() {
   const c = useColors();
   const { newer, hidden } = useUpdate();

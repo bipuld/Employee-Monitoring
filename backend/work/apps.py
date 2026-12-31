@@ -3,7 +3,7 @@ from django.db.models.signals import post_save
 
 
 def person_changed(sender, instance, created, raw=False, update_fields=None, **kwargs):
-    """Whoever joins or leaves is added to or taken off the group tasks, wherever that happens."""
+    """Keep group tasks in sync when a user joins or leaves."""
     from . import services
 
     if raw or not instance.company_id:

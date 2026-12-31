@@ -18,7 +18,7 @@ export const isLate = (t: Pick<Task, 'status' | 'due_at'>) => !finished(t) && !!
 export const openTask = (id: number) => router.push({ pathname: '/task/[id]', params: { id: String(id) } });
 
 const TURN = 24;
-/** A ring of small marks that fills up as people finish. */
+/** Segmented ring showing group progress. */
 export function Progress({ task, size = 28 }: { task: Task; size?: number }) {
   const c = useColors();
   const all = Math.min(Math.max(task.parts_all, 1), TURN);
@@ -37,7 +37,7 @@ export function Progress({ task, size = 28 }: { task: Task; size?: number }) {
 
 export function Tick({ task, size = 28 }: { task: Task; size?: number }) {
   const c = useColors();
-  // A group task is done when everyone has finished. Nobody ticks it for the others.
+  // Group tasks complete automatically when all members are done.
   if (task.group) return <Progress task={task} size={size} />;
   if (task.removed) return <Icon name="cancel" size={size} color={c.soft} />;
   const done = task.status === 'done';
@@ -65,7 +65,7 @@ const Bit = ({ icon, children, color }: { icon?: IconName; children?: string; co
     </View>
   );
 };
-/** `time` false: the hour stands beside it already. */
+/** Set `time` to false when the time is already shown next to it. */
 export function Meta({ task: t, time = true }: { task: Task; time?: boolean }) {
   const c = useColors();
   const due = t.due_at ? new Date(t.due_at) : null;

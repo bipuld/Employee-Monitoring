@@ -6,7 +6,7 @@ from .regions import zone
 
 
 class CompanyAuth(JWTAuthentication):
-    """Also sets the clock: "today" is the company's today."""
+    """JWT authentication that also activates the company's time zone."""
 
     def authenticate(self, request):
         found = super().authenticate(request)

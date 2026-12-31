@@ -1,4 +1,4 @@
-"""In-app notifications, mirrored to phones through Expo's push service and to browsers."""
+"""In-app notifications, also delivered through Expo push and web push."""
 import json
 import logging
 import urllib.request
@@ -56,7 +56,7 @@ WHAT = {
     "ne": {"todo": "गर्न बाँकी", "doing": "सुरु भयो", "blocked": "रोकियो", "done": "सकियो", "cancelled": "रद्द", "due": "नयाँ समय", "edited": "सम्पादन"},
 }
 
-# For the filters and for what someone does not want to hear. An alarm someone set cannot be muted here.
+# Groups for filtering and muting. Alarms cannot be muted.
 GROUPS = {
     "tasks": ("task_new", "task_desk", "task_changed", "task_done", "task_late", "task_blocked", "task_all", "task_removed"),
     "comments": ("task_comment",),
@@ -107,7 +107,7 @@ def render(notification, language):
 
 
 def place(params):
-    """Where a tap leads in the portal."""
+    """Portal URL for a notification."""
     if params.get("day"):
         return f"/calendar?day={params['day']}"
     if params.get("mail"):
@@ -118,7 +118,7 @@ def place(params):
 
 
 def notify(users, kind, **params):
-    """In the list, on screen at once if the app is open, and as a push."""
+    """Store the notification, send it to connected clients and queue push messages."""
     person = params.get("person")
     face = User.objects.filter(pk=person).values_list("photo", flat=True).first() if person else ""
     for user in users:
@@ -133,7 +133,7 @@ def notify(users, kind, **params):
 
 
 def push(user, title, body, data, photo="", **look):
-    """A message can be answered and a call taken from the notification itself."""
+    """Add the action category for replying or answering from the notification."""
     from . import jobs, tasks
 
     kind = "call" if "call" in data else "message" if "chat" in data else "alarm" if data.get("kind") == "task_alarm" else "news"
@@ -146,14 +146,14 @@ def push(user, title, body, data, photo="", **look):
     browsers = list(user.browsers.values_list("pk", flat=True))
     if browsers:
         payload = {"title": title, "body": body[:240], "lang": user.language, "photo": f"/api/photo/{photo}/" if photo else "", **{k: v for k, v in look.items() if v}, **data}
-        # A call is over soon; other news may wait until the computer is switched on again.
+        # Calls expire quickly, other notifications can wait until the device is online.
         transaction.on_commit(lambda: [jobs.run(tasks.send_browser, b, payload, 40 if "call" in data else 12 * 3600) for b in browsers])
     if messages and settings.PUSH_ENABLED:
         transaction.on_commit(lambda: jobs.run(tasks.send_push, messages))
 
 
 def _send_all(messages):
-    """True when the push service took them. The in-app notification is there in any case."""
+    """Return True if the push service accepted the messages."""
     try:
         for i in range(0, len(messages), 100):  # Expo accepts 100 per request
             _send(messages[i : i + 100])
