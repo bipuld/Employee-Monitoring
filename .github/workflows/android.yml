@@ -28,10 +28,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
-      - uses: actions/setup-java@v6
-        with: { distribution: temurin, java-version: 17, cache: gradle }
       - run: npm ci --include=dev --no-fund --no-audit
       - run: npx expo prebuild --platform android --no-install
+      # After prebuild, because the cache is named after the Gradle files it makes.
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17, cache: gradle }
       - name: Build
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
