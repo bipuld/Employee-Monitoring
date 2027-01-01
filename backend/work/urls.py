@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import ai_views, views
+from . import ai_views, files, views
 
 router = DefaultRouter()
 router.register("tasks", views.TaskViewSet, "task")
@@ -22,5 +22,6 @@ urlpatterns = [
     path("ai/ask/", ai_views.AiAskView.as_view()),
     path("ai/mail/", ai_views.AiMailView.as_view()),
     path("ai/write/", ai_views.AiWriteView.as_view()),
+    path("task-files/<str:token>/", files.serve),
     path("", include(router.urls)),
 ]

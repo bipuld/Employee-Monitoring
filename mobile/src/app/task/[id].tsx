@@ -2,6 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { Approval } from '@/components/Approval';
+import { Files } from '@/components/Files';
 import { DESK_ICON, PRIORITY, Progress, REPEAT, STATUS, Tick, isLate, openTask } from '@/components/Task';
 import { Body, Button, Card, Empty, Field, Icon, IconButton, Loading, Pick, Section, Select, Trouble, Txt, Who, type IconName } from '@/components/ui';
 import { ApiError, me } from '@/lib/api';
@@ -14,6 +16,7 @@ import type { Part, Status, TaskDetail } from '@/lib/types';
 const TOLD: Record<string, string> = {
   created: 'made the task', assigned: 'gave it to', taken: 'took the task', passed: 'passed it on to', due: 'changed the time', edited: 'edited the task',
   todo: 'put it back to do', doing: 'started', blocked: 'marked it blocked', done: 'finished it', cancelled: 'cancelled it', seen: 'opened it', removed: 'took off',
+  review: 'finished it, to be approved', accepted: 'accepted the work of', returned: 'sent it back to', file: 'added the file', file_off: 'removed the file',
 };
 
 export default function TaskScreen() {
@@ -40,10 +43,10 @@ const moment = (iso: string) => `${new Date(iso).toLocaleDateString('en-GB', { d
 /** Progress of each group member. */
 function People({ task }: { task: TaskDetail }) {
   const c = useColors();
-  const rank = (p: Part) => (p.removed ? 9 : { blocked: 0, todo: 1, doing: 2, done: 3, cancelled: 4 }[p.status]) - (p.status === 'todo' && !p.seen_at ? 0.5 : 0);
+  const rank = (p: Part) => (p.removed ? 9 : { review: -1, blocked: 0, todo: 1, doing: 2, done: 3, cancelled: 4 }[p.status]) - (p.status === 'todo' && !p.seen_at ? 0.5 : 0);
   const inside = task.parts.filter((p) => !p.removed);
   const says = (p: Part) =>
-    p.removed ? 'Taken off' : p.status === 'done' && p.done_at ? `Finished ${moment(p.done_at)}` : p.status === 'blocked' ? 'Blocked, needs help' : p.status === 'cancelled' ? 'Cancelled'
+    p.removed ? 'Taken off' : p.status === 'done' && p.done_at ? `Finished ${moment(p.done_at)}` : p.status === 'review' ? 'Finished, to be approved' : p.status === 'blocked' ? 'Blocked, needs help' : p.status === 'cancelled' ? 'Cancelled'
       : p.status === 'doing' ? `Started${p.started_at ? ` ${moment(p.started_at)}` : ''}` : p.seen_at ? `Opened ${moment(p.seen_at)}, not started` : 'Has not opened it yet';
   return (
     <Card>
@@ -110,8 +113,9 @@ function Inside({ task, refresh }: { task: TaskDetail; refresh: () => Promise<un
   const over = task.status === 'done' || task.status === 'cancelled';
   const part = !!task.part_of;
   const mine = part ? task.assignee === user.id && !task.removed : task.may_work;
+  const closed = task.status === 'review' || (task.status === 'done' && task.approval && (!task.may_approve || task.assignee !== user.id));
   const maySteps = task.group ? task.may_edit : !part && task.may_work;
-  const mayTake = !!task.desk && !task.assignee && (task.desk === user.role || user.manages) && !over;
+  const mayTake = !!task.desk && !task.assignee && (task.desk === user.role || user.manages) && !over && task.status !== 'review';
   const addStep = () => step.trim() && act.mutate({ id: task.id, path: 'steps', body: { text: step.trim() } }, { onSuccess: () => setStep('') });
   const send = () => comment.trim() && act.mutate({ id: task.id, path: 'comments', body: { text: comment.trim() } }, { onSuccess: () => setComment('') });
   return (
@@ -129,7 +133,8 @@ function Inside({ task, refresh }: { task: TaskDetail; refresh: () => Promise<un
       {part && !mine && !task.removed && <Txt tone="soft">{`This is the part of ${task.assignee_name}, ${STATUS[task.status].toLowerCase()}. Everyone finishes their own part.`}</Txt>}
       {!part && !mine && <Txt tone="soft">{`${task.assignee_name} has this task. You can follow it and write a comment.`}</Txt>}
       {task.group && <People task={task} />}
-      {!task.group && mine && !(part && task.status === 'cancelled') && (task.status !== 'cancelled' || task.may_edit) && <Pick<Status> label="Status" value={task.status} onChange={(v) => { if (v !== task.status) void setStatus(task, v); }} options={(['todo', 'doing', 'blocked', 'done'] as const).map((value) => ({ value, label: STATUS[value] }))} />}
+      {!task.group && <Approval key={task.status} task={task} />}
+      {!task.group && mine && !closed && !(part && task.status === 'cancelled') && (task.status !== 'cancelled' || task.may_edit) && <Pick<Status> label="Status" value={task.status} onChange={(v) => { if (v !== task.status) void setStatus(task, v); }} options={(['todo', 'doing', 'blocked', 'done'] as const).map((value) => ({ value, label: STATUS[value] }))} />}
       {task.status === 'cancelled' && <Txt tone="soft">{`This task was cancelled.${task.may_edit && !task.group ? ' Choose a status to bring it back.' : ''}`}</Txt>}
       {task.status === 'cancelled' && task.group && task.may_edit && <Button icon="restore" title="Bring it back" onPress={() => void setStatus(task, 'todo')} />}
       {task.may_pass && (passing ? <PassOn task={task} done={() => setPassing(false)} /> : <Button icon="share-outline" title="Pass on" onPress={() => setPassing(true)} />)}
@@ -141,6 +146,7 @@ function Inside({ task, refresh }: { task: TaskDetail; refresh: () => Promise<un
         {task.group ? <Fact icon="account-multiple-outline" label="For">{task.everyone ? `All staff, ${task.parts_all}` : `${task.parts_all} people`}</Fact> : <Fact icon="account-outline" label="Does it">{task.assignee ? (task.assignee === user.id ? 'You' : task.assignee_name) : 'Nobody has taken it yet'}</Fact>}
         {!task.group && !!task.assignee && task.assignee !== task.created_by && task.assignee !== user.id && <Fact icon="eye-outline" label="Opened">{task.seen_at ? moment(task.seen_at) : 'Not yet'}</Fact>}
         <Fact icon="account-edit-outline" label="Made by">{task.created_by === user.id ? 'You' : task.created_by_name || 'Someone who left'}</Fact>
+        {task.approval && <Fact icon="clipboard-check-outline" label="Approval">{task.created_by === user.id ? 'You accept the work' : `${task.created_by_name || 'A manager'} accepts the work`}</Fact>}
         {task.private && <Fact icon="lock-outline" label="Private">Only you can see it</Fact>}
       </Card>
       {!!task.notes && <Txt size={16} selectable>{task.notes}</Txt>}
@@ -156,6 +162,7 @@ function Inside({ task, refresh }: { task: TaskDetail; refresh: () => Promise<un
         ))}
         {maySteps && <Line placeholder="Add a step" icon="plus" label="Add step" value={step} onChange={setStep} send={addStep} />}
       </Section>
+      <Files task={task} />
       <Section title="Comments">
         {task.comments.map((x) => (
           <View key={x.id} style={{ flexDirection: 'row', gap: 11, marginBottom: 14 }}>

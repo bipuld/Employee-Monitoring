@@ -1,6 +1,6 @@
 /** The owner, or the key of a department. IT managers have rights of their own. */
 export type Role = 'owner' | 'it_manager' | (string & {})
-export type Status = 'todo' | 'doing' | 'blocked' | 'done' | 'cancelled'
+export type Status = 'todo' | 'doing' | 'blocked' | 'review' | 'done' | 'cancelled'
 export type Repeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
 
 export interface User {
@@ -60,7 +60,13 @@ export interface Task {
   parts_done: number
   seen_at: string | null
   started_at: string | null
+  /** "Done" has to be accepted by the maker or a manager. */
+  approval: boolean
+  sent_back: string
+  may_approve: boolean
+  files_all: number
 }
+export interface TaskFile { id: number; name: string; size: number; photo: boolean; by: number | null; by_name: string; created_at: string }
 export interface Part {
   id: number
   person: number | null
@@ -78,6 +84,7 @@ export interface TaskDetail extends Task {
   parts: Part[]
   steps: { id: number; text: string; done: boolean }[]
   comments: { id: number; author: number; author_name: string; text: string; created_at: string }[]
+  files: TaskFile[]
   events: { id: number; what: string; detail: string; actor_name: string; at: string }[]
 }
 export interface TaskInput {
@@ -87,6 +94,7 @@ export interface TaskInput {
   due_at: string | null
   repeat: Repeat
   alarm_before: number | null
+  approval: boolean
   private: boolean
   desk: string
   assignee: number | null
@@ -118,10 +126,10 @@ export interface Person {
   since: string
 }
 export interface Desk { value: string; label: string; about: string; fixed: boolean; people: number; open: number }
-export interface Summary { today: number; late: number; week: number; open: number; done_today: number; done_week: number }
+export interface Summary { today: number; late: number; week: number; open: number; done_today: number; done_week: number; review: number }
 export interface Load { open: number; late: number; done: number }
 export interface Dashboard {
-  totals: Load & { today: number; blocked: number; done_today: number; waiting: number }
+  totals: Load & { today: number; blocked: number; done_today: number; waiting: number; review: number }
   days: { day: string; made: number; done: number }[]
   desks: (Load & { value: string; label: string })[]
   people: (Load & { id: number; name: string; role_name: string })[]

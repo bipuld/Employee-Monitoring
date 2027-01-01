@@ -3,10 +3,11 @@ import { useState, type FormEvent } from 'react'
 
 import { ApiError, api, me, problem } from '../lib/api'
 import { bsText } from '../lib/bs'
-import { draftTask, useAddTask, useAi, useDesks, useEditTask, usePeople } from '../lib/queries'
+import { addFile, draftTask, useAddTask, useAi, useDesks, useEditTask, usePeople } from '../lib/queries'
 import { toast, useNewTask } from '../lib/store'
 import { addDays, at, isoDay, timeOf } from '../lib/time'
 import type { Repeat, Task, TaskDetail, TaskInput } from '../lib/types'
+import { Chosen, PickFiles } from './Files'
 import { PRIORITY, REPEAT } from './Task'
 import { PhotoTask, Speak } from './Speak'
 import { Button, Field, IconButton, Pick, Sheet, Switch, TextField, Who } from './ui'
@@ -41,6 +42,9 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
   const [secret, setSecret] = useState(from.private ?? false)
   const [steps, setSteps] = useState<string[]>(from.steps ?? [])
   const [step, setStep] = useState('')
+  const [approval, setApproval] = useState(from.approval ?? false)
+  const [files, setFiles] = useState<File[]>([])
+  const [sending, setSending] = useState(false)
   const people = usePeople().data?.filter((p) => p.active && p.id !== user.id) ?? []
   const desks = useDesks().data ?? []
   const add = useAddTask()
@@ -94,6 +98,8 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
       due_at: day ? at(day, time).toISOString() : null,
       alarm_before: day && time && alarm >= 0 ? alarm : null,
       private: to === 'me' && secret,
+      // Work of one's own keeps the setting of whoever gave it.
+      approval: to === 'me' ? approval && !!task && !secret : approval,
       desk: to === 'desk' ? desk : '',
       // Keep the current assignee unless the department changed.
       assignee: to === 'me' ? user.id : to === 'person' ? +person : to === 'desk' && task?.desk === desk ? task.assignee : null,
@@ -101,7 +107,15 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
       ...(!task && more.length ? { steps: more } : {}),
     }
     if (task) edit.mutate({ id: task.id, ...body }, { onSuccess: onClose })
-    else add.mutate(body, { onSuccess: onClose })
+    else {
+      add.mutate(body, {
+        onSuccess: async (t) => {
+          setSending(true)
+          for (const file of files) await addFile(t.id, file)
+          onClose()
+        },
+      })
+    }
   }
 
   const today = new Date()
@@ -159,8 +173,9 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
               <p className="field-hint">Everyone in the department sees it. The first one to take it does it.</p>
             </>
           )}
+          {to !== 'me' && <Switch label="Needs approval" hint="When it is done, you or a manager accept the work or send it back" on={approval} onChange={setApproval} />}
           {to === 'me' && <Switch label="Private" hint="Hidden from everyone, managers too" on={secret} onChange={setSecret} />}
-          {(missing || wrong('assignee') || wrong('private') || wrong('people')) && <p className="field-error" role="alert">{missing || wrong('assignee') || wrong('private') || wrong('people')}</p>}
+          {(missing || ['assignee', 'private', 'people', 'approval'].some(wrong)) && <p className="field-error" role="alert">{missing || wrong('assignee') || wrong('private') || wrong('people') || wrong('approval')}</p>}
         </div>
 
         <div className="field">
@@ -232,10 +247,18 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
           </Field>
         )}
 
-        {work.isError && !['title', 'assignee', 'private', 'people', 'due_at'].some(wrong) && <p className="field-error" role="alert">{problem(work.error)}</p>}
+        {!task && (
+          <div className="field">
+            <span className="label">Files</span>
+            <Chosen files={files} drop={(n) => setFiles(files.filter((_, i) => i !== n))} />
+            <PickFiles add={(more) => setFiles([...files, ...more].slice(0, 20))}>Add files</PickFiles>
+          </div>
+        )}
+
+        {work.isError && !['title', 'assignee', 'private', 'people', 'approval', 'due_at'].some(wrong) && <p className="field-error" role="alert">{problem(work.error)}</p>}
         <footer>
           <Button onClick={onClose}>Cancel</Button>
-          <Button kind="main" type="submit" busy={work.isPending}>{task ? 'Save changes' : to === 'me' ? 'Add task' : 'Send task'}</Button>
+          <Button kind="main" type="submit" busy={work.isPending || sending}>{task ? 'Save changes' : to === 'me' ? 'Add task' : 'Send task'}</Button>
         </footer>
       </form>
     </Sheet>

@@ -2,7 +2,7 @@ import { Camera, LoaderCircle, Mic, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { api, problem } from '../lib/api'
-import { asPhoto } from '../lib/chat'
+import { asPhoto } from '../lib/photo'
 import { taskOf, useAiState } from '../lib/queries'
 import { toast } from '../lib/store'
 import type { Draft, TaskInput } from '../lib/types'

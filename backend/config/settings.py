@@ -264,6 +264,8 @@ PUSH_ENABLED = env_bool("PUSH_ENABLED", False)
 FIREBASE_KEY = os.environ.get("FIREBASE_KEY", "").strip()
 # Largest video in a message. Videos are kept in the database, so mind its size.
 MAX_VIDEO_MB = int(os.environ.get("MAX_VIDEO_MB", "50"))
+# Largest file on a task. These are kept in the database too. The website and the app check the same size.
+MAX_TASK_FILE_MB = 10
 
 # Voice and video calls. STUN finds a direct path; TURN carries the call when
 # there is none, which is common on mobile networks. See docs/DEPLOY.md.

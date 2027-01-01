@@ -3,6 +3,7 @@ import { ArrowRight, Ban, CircleCheck, Clock, Hand, ListTodo, ShieldCheck, Spark
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { ToApprove } from '../components/Approval'
 import { DateRow } from '../components/DateRow'
 import { Hero } from '../components/Hero'
 import { TaskRow } from '../components/Task'
@@ -31,6 +32,7 @@ export function Overview() {
       </div>
       {error && !data ? <Trouble retry={() => void refetch()} /> : !data || !t ? <Loading /> : (
         <>
+          <ToApprove />
           <section className="stats" aria-label="The company now">
             <Stat icon={ListTodo} tone="blue" label="Open" value={t.open} more={`${t.today} due by tonight`} to="/tasks" />
             <Stat icon={Clock} tone="red" label="Late" value={t.late} more={t.late ? 'past their time' : 'everything on time'} off={!t.late} to="/tasks" />

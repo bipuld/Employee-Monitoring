@@ -27,6 +27,10 @@ TEXT = {
         "task_taken": ("{name} took your task", "{title}"),
         "task_passed": ("{name} passed your task on", "{title}, to {to}"),
         "task_back": ("A task needs someone new", "{title}. {name} no longer works here."),
+        "task_review": ("Work to approve", "{name} finished: {title}"),
+        "task_ok": ("{name} accepted the work", "{title}"),
+        "task_return": ("{name} sent the work back", "{title}: {text}"),
+        "task_file": ("{name} added a file", "{title}: {text}"),
         "task_comment": ("{name} on {title}", "{text}"),
         "task_alarm": ("Task alarm", "{title}"),
         "task_late": ("Task is late", "{title}"),
@@ -47,6 +51,10 @@ TEXT = {
         "task_taken": ("{name} ले तपाईंको काम लिनुभयो", "{title}"),
         "task_passed": ("{name} ले तपाईंको काम अरूलाई दिनुभयो", "{title}, {to}"),
         "task_back": ("कामलाई नयाँ मान्छे चाहियो", "{title}. {name} अब यहाँ काम गर्नुहुन्न।"),
+        "task_review": ("स्वीकृत गर्नुपर्ने काम", "{name} ले सक्नुभयो: {title}"),
+        "task_ok": ("{name} ले काम स्वीकृत गर्नुभयो", "{title}"),
+        "task_return": ("{name} ले काम फिर्ता पठाउनुभयो", "{title}: {text}"),
+        "task_file": ("{name} ले फाइल थप्नुभयो", "{title}: {text}"),
         "task_comment": ("{name}, {title} मा", "{text}"),
         "task_alarm": ("कामको अलार्म", "{title}"),
         "task_late": ("काम ढिला भयो", "{title}"),
@@ -64,8 +72,8 @@ WHAT = {
 
 # Groups for filtering and muting. Alarms cannot be muted.
 GROUPS = {
-    "tasks": ("task_new", "task_desk", "task_changed", "task_done", "task_late", "task_blocked", "task_all", "task_removed", "task_taken", "task_passed", "task_back"),
-    "comments": ("task_comment",),
+    "tasks": ("task_new", "task_desk", "task_changed", "task_done", "task_late", "task_blocked", "task_all", "task_removed", "task_taken", "task_passed", "task_back", "task_review", "task_ok", "task_return"),
+    "comments": ("task_comment", "task_file"),
     "people": ("missed_call", "joined"),
     "mail": ("mail_new",),
     "alarm": ("task_alarm",),

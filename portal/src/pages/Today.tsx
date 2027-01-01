@@ -1,6 +1,7 @@
 import { ArrowUp, SunMedium } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 
+import { ToApprove } from '../components/Approval'
 import { Hero } from '../components/Hero'
 import { TaskRow, finished, hourOf, isLate } from '../components/Task'
 import { AskPermit, isIphone } from '../components/Iphone'
@@ -64,14 +65,16 @@ export function Today() {
     return () => clearInterval(timer)
   }, [])
   const done = data?.filter(finished) ?? []
-  const open = data?.filter((t) => !finished(t)) ?? []
+  const waiting = data?.filter((t) => t.status === 'review') ?? []
+  const open = data?.filter((t) => !finished(t) && t.status !== 'review') ?? []
   const before = open.filter((t) => t.due_at && daysFromToday(new Date(t.due_at)) < 0)
   const today = open.filter((t) => !before.includes(t)).sort((a, b) => +new Date(a.due_at!) - +new Date(b.due_at!))
   const timed = today.filter((t) => !anyTime(new Date(t.due_at!)))
   const loose = today.filter((t) => anyTime(new Date(t.due_at!)))
   const past = timed.filter((t) => +new Date(t.due_at!) <= +now)
   const ahead = timed.filter((t) => +new Date(t.due_at!) > +now)
-  const all = open.length + done.length
+  const handed = done.length + waiting.length // finished, whether accepted or not
+  const all = open.length + handed
 
   return (
     <div className="page page-narrow">
@@ -79,12 +82,13 @@ export function Today() {
       <header className="page-head">
         <h1>Today</h1>
         {all > 0 && (
-          <div className="ring" style={{ ['--part' as string]: done.length / all }} role="img" aria-label={`${done.length} of ${all} done`}>
-            <span>{done.length}<small>/{all}</small></span>
+          <div className="ring" style={{ ['--part' as string]: handed / all }} role="img" aria-label={`${handed} of ${all} done`}>
+            <span>{handed}<small>/{all}</small></span>
           </div>
         )}
       </header>
       {!isIphone && <AskPermit />}
+      <ToApprove />
       <QuickAdd />
       {error && !data ? <Trouble retry={() => void refetch()} /> : !data ? <Loading /> : (
         <>
@@ -99,11 +103,12 @@ export function Today() {
           )}
           {loose.length > 0 && <List title="Any time today" tasks={loose} />}
           {!open.length && (
-            <Empty icon={SunMedium} title={done.length ? 'All done for today' : 'Nothing planned for today'}>
+            <Empty icon={SunMedium} title={handed ? 'All done for today' : 'Nothing planned for today'}>
               {s?.week ? `${s.week} more this week.` : 'Write a task above. With a time, it gets an alarm.'}
             </Empty>
           )}
           {anytime.length > 0 && <List title="Without a date" tasks={anytime} />}
+          {waiting.length > 0 && <List title="Waiting for approval" tasks={waiting} />}
           {done.length > 0 && <List title={`Done today, ${done.length}`} tasks={done} />}
         </>
       )}

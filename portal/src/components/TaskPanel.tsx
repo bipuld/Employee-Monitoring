@@ -1,4 +1,4 @@
-import { AlarmClock, CalendarClock, Eye, Forward, Hand, Inbox, Lock, Pencil, Plus, Repeat, SendHorizontal, Trash2, UserRound, Users, X } from 'lucide-react'
+import { AlarmClock, CalendarClock, ClipboardCheck, Eye, Forward, Hand, Inbox, Lock, Pencil, Plus, Repeat, SendHorizontal, Trash2, UserRound, Users, X } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -7,6 +7,8 @@ import { setStatus, useDesks, useDropTask, usePassOn, usePeople, useTask, useTas
 import { toast } from '../lib/store'
 import { ago, clock, dueText } from '../lib/time'
 import type { Part, Status, TaskDetail } from '../lib/types'
+import { Approval } from './Approval'
+import { Files } from './Files'
 import { Priority, Progress, REPEAT, STATUS, isLate, useOpenTask } from './Task'
 import { TaskForm } from './TaskForm'
 import { Button, Empty, IconButton, Loading, Pick, Sheet, Trouble, Who } from './ui'
@@ -14,6 +16,7 @@ import { Button, Empty, IconButton, Loading, Pick, Sheet, Trouble, Who } from '.
 const TOLD: Record<string, string> = {
   created: 'made the task', assigned: 'gave it to', taken: 'took the task', passed: 'passed it on to', due: 'changed the time', edited: 'edited the task',
   todo: 'put it back to do', doing: 'started', blocked: 'marked it blocked', done: 'finished it', cancelled: 'cancelled it', seen: 'opened it', removed: 'took off',
+  review: 'finished it, to be approved', accepted: 'accepted the work of', returned: 'sent it back to', file: 'added the file', file_off: 'removed the file',
 }
 
 export function TaskPanel() {
@@ -50,10 +53,10 @@ const moment = (iso: string) => `${new Date(iso).toLocaleDateString('en-GB', { d
 /** Progress of each group member. */
 function People({ task }: { task: TaskDetail }) {
   const open = useOpenTask()
-  const rank = (p: Part) => (p.removed ? 9 : { blocked: 0, todo: 1, doing: 2, done: 3, cancelled: 4 }[p.status]) - (p.status === 'todo' && !p.seen_at ? 0.5 : 0)
+  const rank = (p: Part) => (p.removed ? 9 : { review: -1, blocked: 0, todo: 1, doing: 2, done: 3, cancelled: 4 }[p.status]) - (p.status === 'todo' && !p.seen_at ? 0.5 : 0)
   const inside = task.parts.filter((p) => !p.removed)
   const says = (p: Part) =>
-    p.removed ? 'Taken off' : p.status === 'done' && p.done_at ? `Finished ${moment(p.done_at)}` : p.status === 'blocked' ? 'Blocked, needs help' : p.status === 'cancelled' ? 'Cancelled'
+    p.removed ? 'Taken off' : p.status === 'done' && p.done_at ? `Finished ${moment(p.done_at)}` : p.status === 'review' ? 'Finished, to be approved' : p.status === 'blocked' ? 'Blocked, needs help' : p.status === 'cancelled' ? 'Cancelled'
       : p.status === 'doing' ? `Started${p.started_at ? ` ${moment(p.started_at)}` : ''}` : p.seen_at ? `Opened ${moment(p.seen_at)}, not started` : 'Has not opened it yet'
   return (
     <section>
@@ -115,8 +118,9 @@ function Inside({ task, close }: { task: TaskDetail; close: () => void }) {
   const open = useOpenTask()
   const part = !!task.part_of
   const mine = part ? task.assignee === user.id && !task.removed : task.may_work
+  const closed = task.status === 'review' || (task.status === 'done' && task.approval && (!task.may_approve || task.assignee !== user.id))
   const maySteps = task.group ? task.may_edit : !part && task.may_work
-  const mayTake = !!task.desk && !task.assignee && (task.desk === user.role || user.manages) && task.status !== 'done' && task.status !== 'cancelled'
+  const mayTake = !!task.desk && !task.assignee && (task.desk === user.role || user.manages) && task.status !== 'done' && task.status !== 'review' && task.status !== 'cancelled'
 
   function addStep(e: FormEvent) {
     e.preventDefault()
@@ -139,7 +143,8 @@ function Inside({ task, close }: { task: TaskDetail; close: () => void }) {
       {part && !mine && !task.removed && <p className="note">This is the part of {task.assignee_name}, {STATUS[task.status].toLowerCase()}. Everyone finishes their own part.</p>}
       {!part && !mine && <p className="note">{task.assignee_name} has this task. You can follow it and write a comment.</p>}
       {task.group && <People task={task} />}
-      {!task.group && mine && !(part && task.status === 'cancelled') && (task.status !== 'cancelled' || task.may_edit) && <Pick<Status>
+      {!task.group && <Approval key={task.status} task={task} />}
+      {!task.group && mine && !closed && !(part && task.status === 'cancelled') && (task.status !== 'cancelled' || task.may_edit) && <Pick<Status>
         label="Status" value={task.status} onChange={(s) => s !== task.status && void setStatus(task, s)}
         options={(['todo', 'doing', 'blocked', 'done'] as const).map((value) => ({ value, label: STATUS[value] }))}
       />}
@@ -155,6 +160,7 @@ function Inside({ task, close }: { task: TaskDetail; close: () => void }) {
         {task.group ? <Fact icon={Users} label="For">{task.everyone ? `All staff, ${task.parts_all}` : `${task.parts_all} people`}</Fact> : <Fact icon={UserRound} label="Does it">{task.assignee ? (task.assignee === user.id ? 'You' : task.assignee_name) : 'Nobody has taken it yet'}</Fact>}
         {!task.group && !!task.assignee && task.assignee !== task.created_by && task.assignee !== user.id && <Fact icon={Eye} label="Opened">{task.seen_at ? moment(task.seen_at) : 'Not yet'}</Fact>}
         <Fact icon={UserRound} label="Made by">{task.created_by === user.id ? 'You' : task.created_by_name || 'Someone who left'}</Fact>
+        {task.approval && <Fact icon={ClipboardCheck} label="Approval">{task.created_by === user.id ? 'You accept the work' : `${task.created_by_name || 'A manager'} accepts the work`}</Fact>}
         {task.private && <Fact icon={Lock} label="Private">Only you can see it</Fact>}
       </section>
 
@@ -176,6 +182,8 @@ function Inside({ task, close }: { task: TaskDetail; close: () => void }) {
           <IconButton icon={Plus} label="Add step" type="submit" />
         </form>}
       </section>
+
+      <Files task={task} />
 
       <section>
         <h4>Comments</h4>

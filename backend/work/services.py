@@ -54,6 +54,27 @@ def may_pass(task, user):
     return user.manages or user.pk in (task.created_by_id, task.assignee_id) or (not task.assignee_id and task.desk == user.role)
 
 
+def may_approve(task, user):
+    """The maker and the managers check the work, but nobody checks their own. The owner answers to no one."""
+    if task.group or task.removed:
+        return False
+    return task.created_by_id == user.pk or user.role == User.Role.OWNER or (user.manages and task.assignee_id != user.pk)
+
+
+def may_lift(task, user):
+    """Whether this user can switch the approval off. Managers cannot do it for their own work."""
+    if task.group:
+        return task.created_by_id == user.pk or user.role == User.Role.OWNER or not inside(task).filter(assignee=user).exists()
+    return may_approve(task, user)
+
+
+def approvers(task):
+    """Users who are told about finished work: the maker, else the managers."""
+    if task.created_by and task.created_by.is_active and may_approve(task, task.created_by):
+        return [task.created_by]
+    return [u for u in User.objects.filter(company=task.company_id, is_active=True, role__in=MANAGERS) if may_approve(task, u)]
+
+
 def workers(task):
     """Users the alarm rings for: the assignee, else the desk, else the creator."""
     if task.group:
@@ -205,7 +226,11 @@ def edit(task, data, me):
 def start_over(task):
     """For someone new nothing has been opened or started yet."""
     task.seen_at = task.started_at = None
-    if task.status in Task.OPEN:
+    task.sent_back = ""
+    if task.status == S.REVIEW:
+        task.status = S.TODO
+        set_alarm(task)
+    elif task.status in Task.OPEN:
         task.status = S.TODO
 
 
@@ -251,31 +276,39 @@ def pass_on(task, me, desk="", person=None, note=""):
 
 def delete(task, me=None):
     for one in (task, *task.parts.select_related("assignee")):
-        if one.assignee and one.status in Task.OPEN and not one.removed:
+        if one.assignee and one.status in Task.UNSETTLED and not one.removed:
             tell_off(one, one.assignee, me)
         silence(one)
         show(one, gone=True)
     task.delete()
 
 
-def change_status(task, status, me):
+def change_status(task, status, me, final=False):
+    """Move a task on. Work that needs approval waits for it, unless `final` or finished by someone who may approve it."""
+    takes = status in (S.DOING, S.BLOCKED, S.DONE) and not task.assignee_id and (task.desk == me.role or not task.desk)
+    if status != task.status and takes:
+        task.assignee = me  # whoever works on it has it
+    if status == S.DONE and task.approval and not final and not may_approve(task, me):
+        status = S.REVIEW
     if status == task.status:
         return
     now, task.status = timezone.now(), status
     if task.assignee_id == me.pk:
         task.seen_at = task.seen_at or now
-        if status in (S.DOING, S.DONE):
+        if status in (S.DOING, S.REVIEW, S.DONE):
             task.started_at = task.started_at or now
+    if status in (S.REVIEW, S.DONE):
+        task.sent_back = ""
     if status in Task.OPEN:
         task.done_at = task.done_by = None
         set_alarm(task)
     else:
         silence(task)
         task.done_at, task.done_by = (now, me) if status == S.DONE else (None, None)
-    if status in (S.DOING, S.BLOCKED, S.DONE) and not task.assignee_id and (task.desk == me.role or not task.desk):
-        task.assignee = me  # whoever works on it has it
     task.save()
     log(task, me, status)
+    if status == S.REVIEW:
+        notify([u for u in approvers(task) if u.pk != me.pk], "task_review", name=me.name, title=task.title, task=task.pk, person=me.pk)
     if task.part_of_id:
         group = task.part_of
         log(group, me, status)
@@ -286,10 +319,61 @@ def change_status(task, status, me):
     others = {u.pk: u for u in (task.created_by, task.assignee) if u and u.pk != me.pk and u.is_active}
     if status == S.DONE:
         notify(others.values(), "task_done", name=me.name, title=task.title, task=task.pk, person=me.pk)
-        repeat(task)
-    else:
+    elif status != S.REVIEW:
         notify(others.values(), "task_changed", title=task.title, what=status, task=task.pk, person=me.pk)
+    if status in (S.REVIEW, S.DONE):
+        repeat(task)  # the next round does not wait for the approval
     show(task)
+
+
+def accept(task, me):
+    """Approve finished work. `done_at` is the time of the approval."""
+    task.status, task.done_at, task.done_by, task.sent_back = S.DONE, timezone.now(), task.assignee or me, ""
+    task.save()
+    answer(task, me, "accepted", "task_ok")
+
+
+def send_back(task, me, reason):
+    """Return finished work to the one who did it, with what is missing."""
+    if task.assignee and not task.assignee.is_active:
+        raise ValidationError({"detail": f"{task.assignee.name} no longer works here. Accept the work, or give the task to someone else."})
+    task.status, task.done_at, task.done_by, task.sent_back = S.DOING, None, None, reason
+    set_alarm(task)
+    task.save()
+    answer(task, me, "returned", "task_return", reason)
+
+
+def answer(task, me, what, kind, reason=""):
+    """Tell the one who did the work, and the maker when a manager answered for them."""
+    who = task.assignee.name if task.assignee else ""
+    log(task, me, what, f"{who}: {reason}" if reason else who)
+    people = {u.pk: u for u in (task.assignee, task.created_by) if u and u.is_active and u.pk != me.pk}
+    notify(people.values(), kind, name=me.name, title=task.title, task=task.pk, person=me.pk, **({"text": reason[:140]} if reason else {}))
+    show(task)
+    if task.part_of_id:
+        log(task.part_of, me, what, who)  # the reason stays between the two
+        settle(task.part_of)
+
+
+def talkers(top, me):
+    """Who hears about a comment or a file: [(user, task id to open)]. Members of a group open their own part."""
+    seen = {u.pk: u for u in audience(top)}
+    talk = {top.created_by_id, top.assignee_id, *Comment.objects.filter(task=top).values_list("author", flat=True)}
+    parts = {p.assignee_id: p for p in inside(top)} if top.group else {}
+    seen |= {i: p.assignee for i, p in parts.items() if p.assignee and p.assignee.is_active}
+    if top.group and (me.pk == top.created_by_id or me.pk not in parts):
+        talk |= set(parts)  # from the one who gave it: everyone hears it
+    if top.desk and not top.assignee_id:
+        talk |= {u.pk for u in at_desk(top)}  # nobody has it yet, so the whole desk hears it
+    return [(seen[i], parts[i].pk if i in parts else top.pk) for i in talk - {me.pk, None} if i in seen]
+
+
+def show_all(top):
+    """Refresh a task and, for a group, every part."""
+    show(top)
+    if top.group:
+        for part in inside(top):
+            show(part)
 
 
 # --- Group tasks: one part for each person ---
@@ -305,7 +389,7 @@ def inside(group):
     return group.parts.filter(removed=False).select_related("assignee")
 
 
-SHARED = ("title", "notes", "priority", "due_at", "alarm_before")
+SHARED = ("title", "notes", "priority", "due_at", "alarm_before", "approval")
 
 
 def add_people(group, people, me=None):
@@ -317,7 +401,7 @@ def add_people(group, people, me=None):
         if part and not part.removed:
             continue
         part = part or Task(company=group.company, created_by=group.created_by, assignee=person, part_of=group)
-        part.removed, part.status = False, S.TODO
+        part.removed, part.status, part.sent_back = False, S.TODO, ""
         part.seen_at = part.started_at = part.done_at = part.done_by = None
         for name in SHARED:
             setattr(part, name, getattr(group, name))
@@ -339,7 +423,7 @@ def take_off(part, me=None):
         return
     silence(part)
     part.removed = True
-    if part.status in Task.OPEN:
+    if part.status in Task.UNSETTLED:
         part.status = S.CANCELLED
     part.save()
     log(part.part_of, me, "removed", part.assignee.name if part.assignee else "")
@@ -376,7 +460,8 @@ def settle(group):
         states = set(inside(group).values_list("status", flat=True))
         new = (
             S.DONE if states == {S.DONE} else S.BLOCKED if S.BLOCKED in states
-            else S.DOING if states & {S.DOING, S.DONE} else S.TODO
+            else S.REVIEW if states and states <= {S.DONE, S.REVIEW}
+            else S.DOING if states & {S.DOING, S.REVIEW, S.DONE} else S.TODO
         )
         if new != group.status:
             group.status, group.done_at = new, timezone.now() if new == S.DONE else None
@@ -387,7 +472,7 @@ def settle(group):
                 log(group, None, "all_done")
                 if group.created_by and group.created_by.is_active:
                     notify([group.created_by], "task_all", title=group.title, task=group.pk)
-        if new == S.DONE:
+        if new in (S.REVIEW, S.DONE):
             repeat(group)
     show(group)
 
@@ -397,7 +482,7 @@ def cancel_group(group, me):
     group.status, group.done_at = S.CANCELLED, None
     group.save()
     log(group, me, S.CANCELLED)
-    for part in inside(group).filter(status__in=Task.OPEN):
+    for part in inside(group).filter(status__in=Task.UNSETTLED):
         silence(part)
         part.status = S.CANCELLED
         part.save()
@@ -457,7 +542,7 @@ def repeat(task, now=None):
         return None
     new = Task(
         company=task.company, title=task.title, notes=task.notes, created_by=task.created_by, desk=task.desk, private=task.private,
-        assignee=None if task.desk else task.assignee, priority=task.priority, due_at=due, repeat=task.repeat, alarm_before=task.alarm_before, follows=task,
+        assignee=None if task.desk else task.assignee, priority=task.priority, due_at=due, repeat=task.repeat, alarm_before=task.alarm_before, approval=task.approval, follows=task,
         group=task.group, everyone=task.everyone,
     )
     set_alarm(new)

@@ -1,9 +1,10 @@
 import { QueryClient, keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 
 import { ApiError, api, post, problem } from './api'
+import { asPhoto } from './photo'
 import { play } from './sound'
 import { toast } from './store'
-import type { Dashboard, Desk, Draft, Invitation, Month, Notice, Page, Person, Soon, Status, Summary, Task, TaskDetail, TaskInput, Weather } from './types'
+import type { Dashboard, Desk, Draft, Invitation, Month, Notice, Page, Person, Soon, Status, Summary, Task, TaskDetail, TaskFile, TaskInput, Weather } from './types'
 
 export const cache = new QueryClient({
   defaultOptions: { queries: { staleTime: 20000, retry: (n, e) => n < 2 && e instanceof ApiError && (e.status === 0 || e.status >= 500) } },
@@ -83,15 +84,50 @@ export const usePassOn = () =>
   })
 
 /** Optimistic update, reconciled with the server response. */
-export async function setStatus(task: Pick<Task, 'id' | 'title' | 'status'>, status: Status, quiet = false) {
+export async function setStatus(task: Pick<Task, 'id' | 'title' | 'status'> & Partial<Task>, status: Status, quiet = false) {
   const before = task.status
-  cache.setQueriesData<Task[]>({ queryKey: ['tasks'] }, (all) => all?.map((t) => (t.id === task.id ? { ...t, status, done_at: status === 'done' ? new Date().toISOString() : null } : t)))
+  const next = status === 'done' && task.approval && !task.may_approve ? 'review' : status
+  cache.setQueriesData<Task[]>({ queryKey: ['tasks'] }, (all) => all?.map((t) => (t.id === task.id ? { ...t, status: next, done_at: next === 'done' ? new Date().toISOString() : null } : t)))
   if (status === 'done') play('note_drop', 0.5)
   try {
-    keep(await post<TaskDetail>(`/api/tasks/${task.id}/status/`, { status }))
-    if (status === 'done' && !quiet) toast({ title: 'Done', body: task.title, tone: 'good', act: { label: 'Undo', run: () => void setStatus({ ...task, status }, before, true) } })
+    const now = await post<TaskDetail>(`/api/tasks/${task.id}/status/`, { status })
+    keep(now)
+    if (status !== 'done' || quiet) return
+    const undo = { label: 'Undo', run: () => void setStatus(now, before, true) }
+    toast({ title: now.status === 'review' ? 'Sent for approval' : before === 'review' ? 'Accepted' : 'Done', body: task.title, tone: 'good', ...(before !== 'review' && { act: undo }) })
   } catch (e) {
     tasksChanged()
+    fail(e)
+  }
+}
+
+export const sizeText = (n: number) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.ceil(n / 1000)} KB`)
+const MAX_MB = 10 // the server has the same limit
+/** Upload a file to a task. Large photos are made smaller first. Returns whether it worked. */
+export async function addFile(task: number, file: File) {
+  const small = file.size > 1e6 && /^image\/(jpeg|png|webp)$/.test(file.type) ? await asPhoto(file).catch(() => null) : null
+  const name = small ? file.name.replace(/\.\w+$/, '') + '.jpg' : file.name
+  if ((small?.blob ?? file).size > MAX_MB * 1e6) {
+    toast({ title: `${file.name} is too large`, body: `A file can have ${MAX_MB} MB at most.`, tone: 'bad' })
+    return false
+  }
+  try {
+    keep(await api<TaskDetail>(`/api/tasks/${task}/files/?${new URLSearchParams({ name: name.slice(-150) })}`, { method: 'POST', raw: small?.blob ?? file }))
+    return true
+  } catch (e) {
+    toast({ title: `${file.name} was not added`, body: problem(e), tone: 'bad' })
+    return false
+  }
+}
+const linkOf = (task: number, file: number) => api<{ path: string }>(`/api/tasks/${task}/files/${file}/`).then((r) => r.path)
+/** Link of a photo. It works for two hours, so it is renewed before that. */
+export const useFileLink = (task: number, file: TaskFile) =>
+  useQuery({ queryKey: ['file', file.id], enabled: file.photo, staleTime: 3600000, queryFn: () => linkOf(task, file.id) })
+/** Download a file. */
+export async function fileLink(task: number, file: number, name: string) {
+  try {
+    Object.assign(document.createElement('a'), { href: await linkOf(task, file), download: name }).click()
+  } catch (e) {
     fail(e)
   }
 }

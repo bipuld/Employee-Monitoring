@@ -14,7 +14,7 @@ from core.models import Company, User
 from core.panel import PersonChoices, ReadOnly, acting_for, as_csv, companies, first_company, may_manage
 
 from . import services
-from .models import Comment, Event, Step, Task
+from .models import Comment, Event, Step, Task, TaskFile
 from .serializers import NewTaskSerializer, TaskSerializer
 
 S = Task.Status
@@ -29,8 +29,8 @@ class TaskForm(forms.ModelForm):
     checklist = forms.CharField(label="Steps", required=False, widget=UnfoldAdminTextareaWidget(attrs={"rows": 4}), help_text="One on each line.")
 
     class Meta:
-        model, fields = Task, ["title", "notes", "priority", "due_at", "alarm_before", "repeat"]
-        help_texts = {"alarm_before": "Minutes before the due time that the phone rings. 0: at the time. Empty: no alarm.", "repeat": "Needs a due time."}
+        model, fields = Task, ["title", "notes", "priority", "due_at", "alarm_before", "repeat", "approval"]
+        help_texts = {"alarm_before": "Minutes before the due time that the phone rings. 0: at the time. Empty: no alarm.", "repeat": "Needs a due time.", "approval": "\"Done\" waits until the maker or a manager accepts the work."}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -103,6 +103,18 @@ class CommentInline(Below):
     model, fields, readonly_fields = Comment, ["created_at", "author", "text"], ["created_at"]
 
 
+class FileInline(Below):
+    model, verbose_name_plural = TaskFile, "files"
+    fields = readonly_fields = ["name", "kilobytes", "by", "created_at"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).defer("data")
+
+    @display(description="Size")
+    def kilobytes(self, file):
+        return f"{max(1, file.size // 1000)} KB"
+
+
 class EventInline(Below):
     model, fields, readonly_fields, verbose_name_plural = Event, ["at", "actor", "told"], ["at", "told"], "history"
 
@@ -149,7 +161,7 @@ class TaskAdmin(ModelAdmin):
     actions = ["finish", "cancel", "bring_back", "export"]
     fieldsets = [
         (None, {"fields": ["company", "title", "notes"]}),
-        ("Who does it", {"fields": ["send_to", "people", "desk"]}),
+        ("Who does it", {"fields": ["send_to", "people", "desk", "approval"]}),
         ("When", {"fields": [("due_at", "alarm_before"), ("repeat", "priority")]}),
     ]
 
@@ -186,11 +198,11 @@ class TaskAdmin(ModelAdmin):
         return type("TaskFormHere", (super().get_form(request, obj, change, **kwargs),), {"request": request})
 
     def get_inlines(self, request, obj):
-        return ([PartInline] if obj.group else []) + [StepInline, CommentInline, EventInline] if obj else []
+        return ([PartInline] if obj.group else []) + [StepInline, FileInline, CommentInline, EventInline] if obj else []
 
     # --- The list ---
 
-    @display(description="State", ordering="status", label={"todo": "info", "doing": "warning", "blocked": "danger", "done": "success"})
+    @display(description="State", ordering="status", label={"todo": "info", "doing": "warning", "blocked": "danger", "review": "warning", "done": "success"})
     def state(self, task):
         return task.status, task.get_status_display()
 
@@ -256,11 +268,11 @@ class TaskAdmin(ModelAdmin):
 
     @admin.action(description="Mark as done", permissions=["change"])
     def finish(self, request, rows):
-        self._each(request, rows, lambda t: not t.group and t.status in Task.OPEN, lambda t, me: services.change_status(t, S.DONE, me), "finished")
+        self._each(request, rows, lambda t: not t.group and t.status in Task.UNSETTLED, lambda t, me: services.change_status(t, S.DONE, me, final=True), "finished")
 
     @admin.action(description="Cancel the tasks", permissions=["change"])
     def cancel(self, request, rows):
-        self._each(request, rows, lambda t: t.status in Task.OPEN, lambda t, me: services.cancel_group(t, me) if t.group else services.change_status(t, S.CANCELLED, me), "cancelled")
+        self._each(request, rows, lambda t: t.status in Task.UNSETTLED, lambda t, me: services.cancel_group(t, me) if t.group else services.change_status(t, S.CANCELLED, me), "cancelled")
 
     @admin.action(description="Bring back", permissions=["change"])
     def bring_back(self, request, rows):

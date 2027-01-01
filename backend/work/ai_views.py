@@ -120,7 +120,7 @@ class AiDayView(Helper):
         company, now = request.user.company, timezone.now()
         board = DashboardView().get(request).data
         rows = Task.objects.filter(company=company, private=False, removed=False).select_related("assignee", "part_of").filter(
-            Q(status__in=Task.OPEN) | Q(status=Task.Status.DONE, done_at__gte=now - timedelta(hours=24))
+            Q(status__in=Task.UNSETTLED) | Q(status=Task.Status.DONE, done_at__gte=now - timedelta(hours=24))
         ).exclude(group=True).order_by("-priority", "due_at")[:60]
         # A free plan reads about 8000 tokens a minute, so the list stays short.
         tasks = [{
@@ -144,7 +144,7 @@ class AiAskView(Helper):
         text, user, now = text_of(request, "text", 500, blank=False), request.user, timezone.now()
         before = serializers.ListField(child=serializers.CharField(max_length=3000, allow_blank=True), max_length=6).run_validation(request.data.get("before", []))
         rows = Task.objects.seen_by(user).filter(private=False, removed=False).select_related("assignee").filter(
-            Q(status__in=Task.OPEN) | Q(status=Task.Status.DONE, done_at__gte=now - timedelta(days=7))
+            Q(status__in=Task.UNSETTLED) | Q(status=Task.Status.DONE, done_at__gte=now - timedelta(days=7))
         ).order_by(F("due_at").asc(nulls_last=True), "-priority")[:70]
         here = zone(user.company)
         tasks = [{

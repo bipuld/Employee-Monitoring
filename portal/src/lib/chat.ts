@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-q
 import { create } from 'zustand'
 
 import { ApiError, api, me, post } from './api'
+import { asPhoto } from './photo'
 import { signal } from './link'
 import { cache } from './queries'
 import { play } from './sound'
@@ -88,16 +89,6 @@ function inOrder<T>(work: () => Promise<T>) {
   const next = line.then(work, work)
   line = next.catch(() => undefined)
   return next
-}
-
-/** Resize photos and convert them to JPEG before upload. */
-export async function asPhoto(file: File) {
-  const image = await createImageBitmap(file)
-  const part = Math.min(1, 2000 / Math.max(image.width, image.height))
-  const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * part), height: Math.round(image.height * part) })
-  canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85))
-  return blob && { blob, width: canvas.width, height: canvas.height }
 }
 
 export async function say(chat: string, text: string, file?: File, retry?: ChatMessage) {

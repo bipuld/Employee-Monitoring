@@ -85,6 +85,7 @@ export default function Root() {
         <Stack.Protected guard={!!user}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="task/[id]" options={{ title: 'Task' }} />
+          <Stack.Screen name="review" options={{ title: 'To approve' }} />
           <Stack.Screen name="task/form" options={{ title: 'New task', presentation: 'modal' }} />
           <Stack.Screen name="chat/[key]" options={{ title: '' }} />
           <Stack.Screen name="notices" options={{ title: 'Notifications' }} />

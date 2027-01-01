@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { TaskList, TaskRow, finished, hourOf } from '@/components/Task';
+import { ToApprove } from '@/components/Approval';
 import { DayCard } from '@/components/DayCard';
 import { PhotoTask, Speak } from '@/components/Speak';
 import { Top } from '@/components/Top';
@@ -27,7 +28,9 @@ export default function Today() {
     return () => clearInterval(timer);
   }, []);
   const done = data?.filter(finished) ?? [];
-  const open = data?.filter((t) => !finished(t)) ?? [];
+  const waiting = data?.filter((t) => t.status === 'review') ?? [];
+  const open = data?.filter((t) => !finished(t) && t.status !== 'review') ?? [];
+  const handed = done.length + waiting.length; // finished, whether accepted or not
   const before = open.filter((t) => t.due_at && daysFromToday(new Date(t.due_at)) < 0);
   const today = open.filter((t) => !before.includes(t) && t.due_at).sort((a, b) => +new Date(a.due_at!) - +new Date(b.due_at!));
   const timed = today.filter((t) => !anyTime(new Date(t.due_at!)));
@@ -39,7 +42,8 @@ export default function Today() {
       <Top title="Today" over={now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <Body refresh={async () => { again('summary', 'alarms'); await refetch(); }}>
         <DayCard now={now} />
-        <Ahead now={now} done={done.length} all={open.length + done.length} />
+        <Ahead now={now} done={handed} all={open.length + handed} />
+        <ToApprove />
         <MayRing />
         <QuickAdd />
         {ai && <Button icon="creation" title="Ask the assistant" onPress={() => router.push('/ask')} />}
@@ -48,8 +52,9 @@ export default function Today() {
             {before.length > 0 && <Section title="From earlier days" tone="bad"><TaskList tasks={before} /></Section>}
             {timed.length > 0 && <Hours past={past} ahead={ahead} now={now} />}
             {loose.length > 0 && <Section title="Any time today"><TaskList tasks={loose} time={false} /></Section>}
-            {!open.length && <Empty icon="weather-sunny" title={done.length ? 'All done for today' : 'Nothing planned for today'}>{week ? `${week} more this week.` : 'Write a task above. With a time, it gets an alarm.'}</Empty>}
+            {!open.length && <Empty icon="weather-sunny" title={handed ? 'All done for today' : 'Nothing planned for today'}>{week ? `${week} more this week.` : 'Write a task above. With a time, it gets an alarm.'}</Empty>}
             {anytime.length > 0 && <Section title="Without a date"><TaskList tasks={anytime} /></Section>}
+            {waiting.length > 0 && <Section title="Waiting for approval"><TaskList tasks={waiting} /></Section>}
             {done.length > 0 && <Section title={`Done today, ${done.length}`}><TaskList tasks={done} /></Section>}
           </>
         )}

@@ -1,7 +1,8 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Coalesce, TruncDate
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -21,9 +22,9 @@ from core.models import Department, User
 from core.notify import notify
 from core.views import IsManager, IsMember, IsOwner
 
-from . import services
-from .models import Comment, Step, Task
-from .serializers import CommentSerializer, NewTaskSerializer, PassSerializer, StepSerializer, TaskDetailSerializer, TaskSerializer
+from . import files, services
+from .models import Comment, Step, Task, TaskFile
+from .serializers import CommentSerializer, NewTaskSerializer, PassSerializer, ReviewSerializer, StepSerializer, TaskDetailSerializer, TaskSerializer
 
 S = Task.Status
 CACHE_SECONDS = 20  # any change to a task or a person clears it earlier
@@ -39,10 +40,11 @@ def counted(rows):
         """Count in a subquery, because multiple joins would inflate the numbers."""
         return Coalesce(Subquery(found.order_by().values(by).annotate(n=Count("pk")).values("n")), 0)
 
+    top = Coalesce(OuterRef("part_of"), OuterRef("pk"))  # a group shares its comments and files
     steps, parts = Step.objects.filter(task=OuterRef("pk")), Task.objects.filter(part_of=OuterRef("pk"), removed=False)
     return rows.select_related("assignee", "created_by", "company", "part_of").annotate(
         steps_all=number(steps, "task"), steps_done=number(steps.filter(done=True), "task"),
-        comments_all=number(Comment.objects.filter(task=Coalesce(OuterRef("part_of"), OuterRef("pk"))), "task"),
+        comments_all=number(Comment.objects.filter(task=top), "task"), files_all=number(TaskFile.objects.filter(task=top), "task"),
         parts_all=number(parts, "part_of"), parts_done=number(parts.filter(status=S.DONE), "part_of"),
     ).order_by(*Task._meta.ordering)
 
@@ -58,6 +60,7 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     queryset = Task.objects.none()
     permission_classes, pagination_class, http_method_names = [IsMember], Pages, ["get", "post", "patch", "delete"]
+    throttle_scope = None  # only uploads have one
 
     def get_serializer_class(self):
         return {"create": NewTaskSerializer, "list": TaskSerializer}.get(self.action, TaskDetailSerializer)
@@ -67,11 +70,19 @@ class TaskViewSet(viewsets.ModelViewSet):
         if not getattr(user, "company_id", None):
             return Task.objects.none()
         rows = counted(Task.objects.seen_by(user))
-        return self.narrow(rows, user) if self.action == "list" else rows.prefetch_related("steps", "comments__author", "part_of__comments__author", "events__actor", "parts__assignee", "parts__steps")
+        if self.action == "list":
+            return self.narrow(rows, user)
+        without_data = TaskFile.objects.defer("data").select_related("by")
+        return rows.prefetch_related(
+            "steps", "comments__author", "part_of__comments__author", "events__actor", "parts__assignee", "parts__steps",
+            Prefetch("files", without_data), Prefetch("part_of__files", without_data),
+        )
 
     def narrow(self, rows, user):
         ask = self.request.query_params
         company, today = user.company, timezone.localdate()
+        if ask.get("view") == "review":  # whatever waits for this user, no matter whose it is
+            return rows.filter(pk__in=Task.objects.to_approve(user).values("pk"))
         match ask.get("scope", "mine"):
             case "mine":
                 rows = rows.filter(mine(user))
@@ -86,16 +97,16 @@ class TaskViewSet(viewsets.ModelViewSet):
         match ask.get("view", "open"):
             case "today":  # also what is late, and what was finished today
                 start, end = services.start_of(today, company), services.start_of(today + timedelta(days=1), company)
-                rows = rows.filter(Q(status__in=Task.OPEN, due_at__lt=end) | Q(status=S.DONE, done_at__gte=start))
+                rows = rows.filter(Q(status__in=Task.UNSETTLED, due_at__lt=end) | Q(status=S.DONE, done_at__gte=start))
             case "week":
                 first = parse_date(ask.get("start", "")) if ask.get("start") else services.week_of(today, company)
                 if first is None:
                     raise ValidationError({"start": ["A day such as 2027-01-31."]})
                 rows = rows.exclude(status=S.CANCELLED).filter(due_at__gte=services.start_of(first, company), due_at__lt=services.start_of(first + timedelta(days=7), company))
             case "anytime":
-                rows = rows.open().filter(due_at=None)
+                rows = rows.filter(status__in=Task.UNSETTLED, due_at=None)
             case "open":
-                rows = rows.open()
+                rows = rows.filter(status__in=Task.UNSETTLED)
             case "late":
                 rows = rows.open().filter(due_at__lt=timezone.now())
             case "done":
@@ -103,7 +114,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             case "all":
                 pass
             case _:
-                raise ValidationError({"view": ["today, week, anytime, open, late, done or all."]})
+                raise ValidationError({"view": ["today, week, anytime, open, late, review, done or all."]})
         if ask.get("status") in S.values:
             rows = rows.filter(status=ask["status"])
         if ask.get("assignee", "").isdecimal():
@@ -175,7 +186,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def set_status(self, request, pk=None):
         me, task = request.user, self.locked()
-        status = serializers.ChoiceField(S.choices).run_validation(request.data.get("status"))
+        status = serializers.ChoiceField([s for s in S.choices if s[0] != S.REVIEW]).run_validation(request.data.get("status"))
         may_edit = me.manages or task.created_by_id == me.pk
         if task.group:
             if not may_edit:
@@ -197,7 +208,81 @@ class TaskViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only the person who made the task, or a manager, can cancel it or bring it back.")
         else:
             self.working(task)
-        services.change_status(task, status, me)
+        if status in Task.OPEN and task.assignee_id != me.pk and task.status == S.REVIEW:
+            raise ValidationError({"status": ["Accept the work, or send it back and say what is missing."]})
+        if status in Task.OPEN and task.approval and task.status == S.DONE and not services.may_approve(task, me):
+            raise PermissionDenied("This work was accepted. Only the person who gave it, or a manager, can bring it back.")
+        if status == S.DONE and task.status == S.REVIEW and services.may_approve(task, me):
+            services.accept(task, me)
+        else:
+            services.change_status(task, status, me)
+        return self.answer(task.pk)
+
+    @extend_schema(request=ReviewSerializer, responses=TaskDetailSerializer)
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def review(self, request, pk=None):
+        """Accept finished work, or send it back with what is missing."""
+        me, task = request.user, self.locked()
+        if not services.may_approve(task, me):
+            raise PermissionDenied("Only the person who gave this task, or a manager, can approve it.")
+        body = ReviewSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        # Work that was accepted by mistake can still be sent back.
+        fits = task.status == S.REVIEW or (task.status == S.DONE and task.approval and not body.validated_data["accept"])
+        if not fits or (task.part_of_id and task.part_of.status == S.CANCELLED):
+            return Response({"code": "moved", "detail": "This task is not waiting for approval any more."}, status=409)
+        if body.validated_data["accept"]:
+            services.accept(task, me)
+        else:
+            services.send_back(task, me, body.validated_data["reason"])
+        return self.answer(task.pk)
+
+    @extend_schema(parameters=[OpenApiParameter("name", str)], request={"application/octet-stream": bytes}, responses=TaskDetailSerializer)
+    @action(detail=True, methods=["post"], throttle_scope="media")
+    def files(self, request, pk=None):
+        """Add a file, sent as the raw request body."""
+        self.get_object()  # refuse before reading the upload
+        most, length = files.limit(), request.META.get("CONTENT_LENGTH") or "0"
+        data = b"" if length.isdecimal() and int(length) > most else request._request.read(most + 1)
+        if len(data) > most or (not data and length != "0"):
+            return Response({"code": "too_large", "detail": f"A file can have {settings.MAX_TASK_FILE_MB} MB at most."}, status=413)
+        if not data:
+            raise ValidationError({"detail": "This file is empty."})
+        me = request.user
+        with transaction.atomic():
+            task = self.locked()
+            top = task.top
+            if task.removed:
+                raise PermissionDenied("You were taken off this task.")
+            if top.files.count() >= files.MOST:
+                raise ValidationError({"detail": f"A task can have {files.MOST} files at most."})
+            kind = files.content_type(data)
+            file = TaskFile.objects.create(task=top, by=me, name=files.clean_name(request.query_params.get("name", ""), kind), content_type=kind, size=len(data), data=data)
+            services.log(top, me, "file", file.name)
+            # Files that come with a new task are part of it. Nobody needs a second notification.
+            if top.created_by_id != me.pk or timezone.now() - top.created_at > timedelta(minutes=5):
+                for user, opens in services.talkers(top, me):
+                    notify([user], "task_file", name=me.name, title=top.title, text=file.name, task=opens, person=me.pk)
+            services.show_all(top)
+        return self.answer(task.pk, 201)
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["get", "delete"], url_path=r"files/(?P<file>\d+)")
+    @transaction.atomic
+    def file(self, request, pk=None, file=None):
+        """Get a link that works for two hours, or remove the file."""
+        me = request.user
+        task = self.get_object() if request.method == "GET" else self.locked()
+        row = get_object_or_404(TaskFile.objects.defer("data"), pk=file, task=task.top)
+        if request.method == "GET":
+            return Response({"path": files.path(row)})
+        gave = me.manages or task.top.created_by_id == me.pk
+        if not gave and (row.by_id != me.pk or task.status not in Task.UNSETTLED):
+            raise PermissionDenied("Only the person who added the file, the maker of the task or a manager can remove it.")
+        services.log(task.top, me, "file_off", row.name)
+        TaskFile.objects.filter(pk=row.pk).delete()
+        services.show_all(task.top)
         return self.answer(task.pk)
 
     @extend_schema(request=None, responses=TaskDetailSerializer)
@@ -244,20 +329,9 @@ class TaskViewSet(viewsets.ModelViewSet):
         body.is_valid(raise_exception=True)
         top = task.top
         body.save(task=top, author=me)
-        seen = {u.pk: u for u in services.audience(top)}
-        talk = {top.created_by_id, top.assignee_id, *Comment.objects.filter(task=top).values_list("author", flat=True)}
-        parts = {p.assignee_id: p for p in services.inside(top)} if top.group else {}
-        seen |= {i: p.assignee for i, p in parts.items() if p.assignee and p.assignee.is_active}
-        if top.group and (me.pk == top.created_by_id or me.pk not in parts):
-            talk |= set(parts)  # from the one who gave it: everyone hears it
-        if top.desk and not top.assignee_id:
-            talk |= {u.pk for u in services.at_desk(top)}  # nobody has it yet, so the whole desk hears it
-        for i in talk - {me.pk, None}:
-            if i in seen:
-                notify([seen[i]], "task_comment", name=me.name, title=top.title, text=body.validated_data["text"][:140], task=parts[i].pk if i in parts else top.pk, person=me.pk)
-        services.show(top)
-        for part in parts.values():
-            services.show(part)
+        for user, opens in services.talkers(top, me):
+            notify([user], "task_comment", name=me.name, title=top.title, text=body.validated_data["text"][:140], task=opens, person=me.pk)
+        services.show_all(top)
         return self.answer(task.pk, 201)
 
     @extend_schema(request=StepSerializer, responses=TaskDetailSerializer)
@@ -414,7 +488,7 @@ class SummaryView(APIView):
         start, tomorrow = services.start_of(today, me.company), services.start_of(today + timedelta(days=1), me.company)
         week, over = services.start_of(first, me.company), services.start_of(first + timedelta(days=7), me.company)
         rows = Task.objects.seen_by(me).filter(mine(me))
-        return rows.aggregate(
+        return {"review": Task.objects.to_approve(me).count()} | rows.aggregate(
             today=Count("id", filter=Q(status__in=Task.OPEN, due_at__lt=tomorrow)), late=Count("id", filter=Q(status__in=Task.OPEN, due_at__lt=now)),
             week=Count("id", filter=Q(status__in=Task.OPEN, due_at__gte=week, due_at__lt=over)), open=Count("id", filter=Q(status__in=Task.OPEN)),
             done_today=Count("id", filter=Q(status=S.DONE, done_at__gte=start)), done_week=Count("id", filter=Q(status=S.DONE, done_at__gte=week)),
@@ -444,6 +518,7 @@ class DashboardView(APIView):
             **numbers, today=Count("id", filter=Q(status__in=Task.OPEN, due_at__lt=tomorrow)), blocked=Count("id", filter=Q(status=S.BLOCKED)),
             done_today=Count("id", filter=Q(status=S.DONE, done_at__gte=start)), waiting=Count("id", filter=Q(status__in=Task.OPEN, assignee=None, group=False)),
         )
+        totals["review"] = Task.objects.to_approve(request.user).count()
         desks = {r.pop("desk"): r for r in rows.exclude(desk="").values("desk").annotate(**numbers)}
         people = {r.pop("assignee"): r for r in every.exclude(assignee=None).values("assignee").annotate(**numbers)}
         none = {"open": 0, "late": 0, "done": 0}

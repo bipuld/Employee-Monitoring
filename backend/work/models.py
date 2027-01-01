@@ -19,12 +19,20 @@ class TaskQuerySet(models.QuerySet):
     def open(self):
         return self.filter(status__in=Task.OPEN)
 
+    def to_approve(self, user):
+        """Finished work that waits for this user. Mirrors services.may_approve()."""
+        rows = self.seen_by(user).filter(status=Task.Status.REVIEW, group=False, removed=False)
+        if user.role == User.Role.OWNER:
+            return rows
+        return rows.filter(Q(created_by=user) | Q(assignee=None) | ~Q(assignee=user) if user.manages else Q(created_by=user))
+
 
 class Task(models.Model):
     class Status(models.TextChoices):
         TODO = "todo", "To do"
         DOING = "doing", "In progress"
         BLOCKED = "blocked", "Blocked"
+        REVIEW = "review", "To approve"  # finished, waits for the one who checks it
         DONE = "done", "Done"
         CANCELLED = "cancelled", "Cancelled"
 
@@ -47,6 +55,7 @@ class Task(models.Model):
         RINGING = "ringing"
 
     OPEN = (Status.TODO, Status.DOING, Status.BLOCKED)
+    UNSETTLED = (*OPEN, Status.REVIEW)  # not accepted yet
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="tasks")
     title = models.CharField(max_length=200)
@@ -64,6 +73,8 @@ class Task(models.Model):
     alarm_before = models.PositiveIntegerField(null=True, blank=True, validators=[MaxValueValidator(7 * 24 * 60)])
     alarm_at = models.DateTimeField(null=True, blank=True, editable=False)
     alarm = models.CharField(max_length=7, choices=Alarm, default=Alarm.OFF, editable=False)
+    approval = models.BooleanField(default=False)  # "Done" has to be accepted by the maker or a manager
+    sent_back = models.CharField(max_length=500, blank=True, editable=False)  # what is missing, until it is finished again
     late_told = models.BooleanField(default=False, editable=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     changed_at = models.DateTimeField(auto_now=True)
@@ -126,6 +137,28 @@ class Comment(models.Model):
         ordering = ["id"]
 
 
+class TaskFile(models.Model):
+    """File on a task, stored in the database. A group shares the files of the group task."""
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="files")
+    by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    name = models.CharField(max_length=150)
+    content_type = models.CharField(max_length=60)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def photo(self):
+        return self.content_type.startswith("image/")
+
+
 class Event(models.Model):
     """Append-only task history."""
 
@@ -138,6 +171,7 @@ class Event(models.Model):
     TOLD = {
         "created": "made the task", "assigned": "gave it to", "taken": "took the task", "passed": "passed it on to", "due": "changed the time", "edited": "edited the task", "todo": "put it back to do", "doing": "started",
         "blocked": "marked it blocked", "done": "finished it", "cancelled": "cancelled it", "seen": "opened it", "removed": "took off", "all_done": "saw that everyone has finished",
+        "review": "finished it, to be approved", "accepted": "accepted the work of", "returned": "sent it back to", "file": "added the file", "file_off": "removed the file",
     }
 
     class Meta:

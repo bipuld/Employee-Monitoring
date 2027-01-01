@@ -77,7 +77,7 @@ export const patchMail = (uid: number, by: Partial<MailHead> | null) =>
   cache.setQueriesData<{ pages: MailPage[]; pageParams: unknown[] }>({ queryKey: ['mails'] }, (d) => d && { ...d, pages: d.pages.map((p) => ({ ...p, messages: by ? p.messages.map((m) => (m.uid === uid ? { ...m, ...by } : m)) : p.messages.filter((m) => m.uid !== uid) })) });
 
 const fail = (e: unknown) => toast({ title: problem(e), tone: 'bad' });
-function keep(t: TaskDetail) {
+export function keep(t: TaskDetail) {
   cache.setQueryData(['task', t.id], t);
   tasksChanged();
 }
@@ -106,13 +106,17 @@ export const usePassOn = () =>
   });
 
 /** Optimistic update, reconciled with the server response. */
-export async function setStatus(task: Pick<Task, 'id' | 'title' | 'status'>, status: Status, quiet = false) {
+export async function setStatus(task: Pick<Task, 'id' | 'title' | 'status'> & Partial<Task>, status: Status, quiet = false) {
   const before = task.status;
-  cache.setQueriesData<Task[]>({ queryKey: ['tasks'] }, (all) => all?.map((t) => (t.id === task.id ? { ...t, status, done_at: status === 'done' ? new Date().toISOString() : null } : t)));
+  const next = status === 'done' && task.approval && !task.may_approve ? 'review' : status;
+  cache.setQueriesData<Task[]>({ queryKey: ['tasks'] }, (all) => all?.map((t) => (t.id === task.id ? { ...t, status: next, done_at: next === 'done' ? new Date().toISOString() : null } : t)));
   if (status === 'done') play('note_drop');
   try {
-    keep(await post<TaskDetail>(`/api/tasks/${task.id}/status/`, { status }));
-    if (status === 'done' && !quiet) toast({ title: 'Done', body: task.title, tone: 'good', act: { label: 'Undo', run: () => void setStatus({ ...task, status }, before, true) } });
+    const now = await post<TaskDetail>(`/api/tasks/${task.id}/status/`, { status });
+    keep(now);
+    if (status !== 'done' || quiet) return;
+    const undo = { label: 'Undo', run: () => void setStatus(now, before, true) };
+    toast({ title: now.status === 'review' ? 'Sent for approval' : before === 'review' ? 'Accepted' : 'Done', body: task.title, tone: 'good', ...(before !== 'review' && { act: undo }) });
   } catch (e) {
     tasksChanged();
     fail(e);

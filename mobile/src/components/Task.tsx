@@ -7,14 +7,15 @@ import { setStatus } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 import { anyTime, clock, dueText } from '@/lib/time';
 import type { Repeat, Status, Task } from '@/lib/types';
+import { useWaitColor } from './Approval';
 import { Icon, Txt, Who, type IconName } from './ui';
 
-export const STATUS: Record<Status, string> = { todo: 'To do', doing: 'Doing', blocked: 'Blocked', done: 'Done', cancelled: 'Cancelled' };
+export const STATUS: Record<Status, string> = { todo: 'To do', doing: 'Doing', blocked: 'Blocked', review: 'To approve', done: 'Done', cancelled: 'Cancelled' };
 export const PRIORITY = ['Low', 'Normal', 'High', 'Urgent'] as const;
 export const REPEAT: Record<Repeat, string> = { none: 'Does not repeat', daily: 'Every day', weekdays: 'Every working day', weekly: 'Every week', monthly: 'Every month' };
 export const DESK_ICON: Record<string, IconName> = { it_manager: 'monitor-dashboard', reservation: 'airplane', call: 'phone-in-talk-outline', messenger: 'chat-outline', video: 'video-outline', staff: 'account-group-outline' };
 export const finished = (t: Pick<Task, 'status'>) => t.status === 'done' || t.status === 'cancelled';
-export const isLate = (t: Pick<Task, 'status' | 'due_at'>) => !finished(t) && !!t.due_at && new Date(t.due_at) < new Date();
+export const isLate = (t: Pick<Task, 'status' | 'due_at'>) => !finished(t) && t.status !== 'review' && !!t.due_at && new Date(t.due_at) < new Date();
 export const openTask = (id: number) => router.push({ pathname: '/task/[id]', params: { id: String(id) } });
 
 const TURN = 24;
@@ -37,14 +38,18 @@ export function Progress({ task, size = 28 }: { task: Task; size?: number }) {
 
 export function Tick({ task, size = 28 }: { task: Task; size?: number }) {
   const c = useColors();
+  const wait = useWaitColor();
   // Group tasks complete automatically when all members are done.
   if (task.group) return <Progress task={task} size={size} />;
   if (task.removed) return <Icon name="cancel" size={size} color={c.soft} />;
+  // Waiting work is answered inside the task, where it can be checked first.
+  if (task.status === 'review') return <View accessible accessibilityLabel="Waiting for approval"><Icon name="timer-sand" size={size} color={wait} /></View>;
   const done = task.status === 'done';
+  const off = task.may_work === false || (done && task.approval && !task.may_approve);
   const edge = done ? '#1C8A4C' : task.status === 'blocked' ? c.bad : task.status === 'doing' ? c.info : c.soft;
   return (
     <Pressable
-      accessibilityRole="checkbox" disabled={task.may_work === false} accessibilityState={{ checked: done, disabled: task.may_work === false }} accessibilityLabel={done ? `Reopen: ${task.title}` : `Mark as done: ${task.title}`} hitSlop={10}
+      accessibilityRole="checkbox" disabled={off} accessibilityState={{ checked: done, disabled: off }} accessibilityLabel={done ? `Reopen: ${task.title}` : `Mark as done: ${task.title}`} hitSlop={10}
       onPress={() => {
         if (!done && Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         void setStatus(task, done ? 'todo' : 'done');
@@ -68,6 +73,7 @@ const Bit = ({ icon, children, color }: { icon?: IconName; children?: string; co
 /** Set `time` to false when the time is already shown next to it. */
 export function Meta({ task: t, time = true }: { task: Task; time?: boolean }) {
   const c = useColors();
+  const wait = useWaitColor();
   const due = t.due_at ? new Date(t.due_at) : null;
   const from = t.created_by !== me()?.id && t.created_by_name;
   return (
@@ -75,9 +81,12 @@ export function Meta({ task: t, time = true }: { task: Task; time?: boolean }) {
       {due && (time || isLate(t)) && <Bit color={isLate(t) ? c.bad : undefined}>{`${isLate(t) ? 'Late' : ''}${isLate(t) && time ? ', ' : ''}${time ? dueText(t.due_at!) : ''}`}</Bit>}
       {t.priority > 1 && !finished(t) && <Bit icon="flag" color={t.priority === 3 ? c.bad : c.ink}>{PRIORITY[t.priority]}</Bit>}
       {t.status === 'blocked' && <Bit color={c.bad}>Blocked</Bit>}
+      {t.status === 'review' && <Bit color={wait}>{t.may_approve ? 'Waits for your approval' : 'Waiting for approval'}</Bit>}
+      {!!t.sent_back && !finished(t) && t.status !== 'review' && <Bit icon="undo-variant" color={c.bad}>Sent back</Bit>}
       {t.alarm !== 'off' && t.alarm_at && !finished(t) && <Bit icon="alarm">{clock(new Date(t.alarm_at))}</Bit>}
       {t.repeat !== 'none' && <Bit icon="repeat" />}
       {t.steps_all > 0 && <Bit icon="format-list-checks">{`${t.steps_done}/${t.steps_all}`}</Bit>}
+      {t.files_all > 0 && <Bit icon="paperclip">{String(t.files_all)}</Bit>}
       {t.comments_all > 0 && <Bit icon="message-outline">{String(t.comments_all)}</Bit>}
       {t.group && <Bit icon="account-multiple-outline" color={c.ink}>{`${t.parts_done} of ${t.parts_all} ${t.everyone ? 'staff ' : ''}done`}</Bit>}
       {!!t.part_of && <Bit icon="account-multiple-outline">Group task</Bit>}

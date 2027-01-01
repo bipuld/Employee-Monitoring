@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { ToApprove } from '@/components/Approval';
 import { TaskList } from '@/components/Task';
 import { Body, Button, Card, Loading, Section, Trouble, Txt } from '@/components/ui';
 import { api, problem } from '@/lib/api';
@@ -38,6 +39,7 @@ export default function Overview() {
   const most = Math.max(1, ...data.desks.map((d) => d.open));
   return (
     <Body refresh={refetch}>
+      <ToApprove />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {stats.map(([label, n, hint, bad]) => (
           <View key={label} style={{ flexGrow: 1, flexBasis: '45%', padding: 15, borderRadius: 26, backgroundColor: c.card }}>

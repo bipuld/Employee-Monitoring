@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { DESK_ICON, PRIORITY, REPEAT } from '@/components/Task';
+import { ChosenFiles, PickFiles } from '@/components/Files';
 import { PhotoTask, Speak } from '@/components/Speak';
 import { When } from '@/components/When';
 import { Body, Button, Card, Chip, Field, Icon, IconButton, Loading, Pick, Section, Select, SwitchRow, Txt, Who, Wrong } from '@/components/ui';
 import { ApiError, api, me, problem } from '@/lib/api';
 import { bsText } from '@/lib/bs';
+import { addFile, type Chosen } from '@/lib/files';
 import { draftTask, useAddTask, useAi, useDesks, useEditTask, usePeople, useTask } from '@/lib/queries';
 import { handed, toast } from '@/lib/store';
 import { useColors } from '@/lib/theme';
@@ -49,6 +51,9 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
   const [secret, setSecret] = useState(from.private ?? false);
   const [steps, setSteps] = useState<string[]>(from.steps ?? []);
   const [step, setStep] = useState('');
+  const [approval, setApproval] = useState(from.approval ?? false);
+  const [files, setFiles] = useState<Chosen[]>([]);
+  const [sending, setSending] = useState(false);
   const [missing, setMissing] = useState('');
   const people = usePeople().data?.filter((p) => p.active && p.id !== user.id) ?? [];
   const desks = useDesks().data ?? [];
@@ -106,14 +111,23 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
     const body: TaskInput = {
       title: title.trim(), notes: notes.trim(), priority, repeat: day ? repeat : 'none', due_at: day?.toISOString() ?? null,
       alarm_before: day && timed && alarm >= 0 ? alarm : null, private: to === 'me' && secret, desk: to === 'desk' ? desk : '',
+      // Work of one's own keeps the setting of whoever gave it.
+      approval: to === 'me' ? approval && !!task && !secret : approval,
       // Keep the current assignee unless the department changed.
       assignee: to === 'me' ? user.id : to === 'person' ? person : to === 'desk' && task?.desk === desk ? task.assignee : null,
       ...(to === 'group' && (everyone ? { everyone } : { people: some })),
       ...(!task && more.length ? { steps: more } : {}),
     };
-    const done = { onSuccess: () => router.back() };
-    if (task) edit.mutate({ id: task.id, ...body }, done);
-    else add.mutate(body, done);
+    if (task) edit.mutate({ id: task.id, ...body }, { onSuccess: () => router.back() });
+    else {
+      add.mutate(body, {
+        onSuccess: async (t) => {
+          setSending(true);
+          for (const file of files) await addFile(t.id, file);
+          router.back();
+        },
+      });
+    }
   }
   const today = new Date();
   return (
@@ -156,8 +170,9 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
             <Txt size={13.5} tone="soft">Everyone in the department sees it. The first one to take it does it.</Txt>
           </>
         )}
+        {to !== 'me' && <SwitchRow label="Needs approval" hint="When it is done, you or a manager accept the work or send it back" on={approval} onChange={setApproval} />}
         {to === 'me' && <SwitchRow label="Private" hint="Hidden from everyone, managers too" on={secret} onChange={setSecret} />}
-        <Wrong>{missing || wrong('assignee') || wrong('private') || wrong('people')}</Wrong>
+        <Wrong>{missing || wrong('assignee') || wrong('private') || wrong('people') || wrong('approval')}</Wrong>
       </View>
       <View style={{ gap: 12 }}>
         <Txt weight={600} size={14.5}>{day ? `When: ${dayName(day)}` : 'When'}</Txt>
@@ -188,8 +203,14 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><View style={{ flex: 1 }}><Field placeholder="Add a step" value={step} onChangeText={setStep} maxLength={200} submitBehavior="submit" onSubmitEditing={addStep} /></View><IconButton icon="plus" label="Add step" onPress={addStep} /></View>
         </Section>
       )}
-      {work.isError && !['title', 'assignee', 'private', 'people', 'due_at'].some(wrong) && <Wrong>{problem(work.error)}</Wrong>}
-      <Button kind="main" title={task ? 'Save changes' : to === 'me' ? 'Add task' : 'Send task'} busy={work.isPending} onPress={save} />
+      {!task && (
+        <Section title="Files">
+          <ChosenFiles files={files} drop={(n) => setFiles(files.filter((_, i) => i !== n))} />
+          <PickFiles add={(more) => setFiles([...files, ...more].slice(0, 20))} />
+        </Section>
+      )}
+      {work.isError && !['title', 'assignee', 'private', 'people', 'approval', 'due_at'].some(wrong) && <Wrong>{problem(work.error)}</Wrong>}
+      <Button kind="main" title={task ? 'Save changes' : to === 'me' ? 'Add task' : 'Send task'} busy={work.isPending || sending} onPress={save} />
     </Body>
   );
 }

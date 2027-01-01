@@ -77,6 +77,7 @@ Staff cannot register themselves. The owner invites them by email, and the invit
 
 - **Companies.** Each has its own staff, tasks, logo, colour, city for the weather and email domain. Nobody sees another company.
 - **Tasks** for one person, a few people, a department or all staff. In a group everyone has a part of their own, so it is clear who has finished, who is blocked and who has not opened it.
+- **Files and approval.** Tickets, receipts and letters stay with their task, up to 10 MB each. A task can need approval: "Done" then waits until the person who gave it, or a manager, accepts the work or sends it back with what is missing.
 - **Alarms** that ring in the portal and in the app until they are answered, with snooze.
 - **Departments:** every company starts with IT manager, ticket reservation, call, messenger, video and staff. The owner adds, renames and removes them. Whoever is free takes the work. Only the IT managers have more rights than other staff.
 - **Nepali calendar** (Bikram Sambat 2000 to 2090) with festivals, public holidays and company events. Everyone is reminded.
