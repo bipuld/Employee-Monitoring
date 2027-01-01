@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Lift } from '@/components/Lift';
 import { Reword } from '@/components/Reword';
+import { Speak } from '@/components/Speak';
 import { Icon, IconButton, Loading, Trouble, Txt, Who } from '@/components/ui';
 import { me } from '@/lib/api';
 import { startCall } from '@/lib/calls';
@@ -78,6 +79,7 @@ export default function ChatScreen() {
           onKeyPress={(e) => { if (Platform.OS === 'web' && e.nativeEvent.key === 'Enter' && !(e as unknown as KeyboardEvent).shiftKey) { e.preventDefault(); send(); } }}
           style={{ flex: 1, minWidth: 0, minHeight: 44, maxHeight: 130, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: c.lift, color: c.ink, fontFamily: 'Onest400', fontSize: 16, outlineWidth: 0 }}
         />
+        <Speak label="Speak instead of typing" done={(said) => setText((old) => `${old.trim()} ${said}`.trim().slice(0, 4000))} />
         <IconButton icon="send" label="Send" color={c.onSun} back={c.sun} onPress={send} />
       </View>
     </>}</Lift>

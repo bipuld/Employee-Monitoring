@@ -12,6 +12,8 @@ const files = {
 type Name = keyof typeof files;
 const players: Partial<Record<Name, AudioPlayer>> = {};
 const looping = new Set<Name>();
+/** While the microphone records, short sounds would be heard in the recording. */
+export const recording = { on: false };
 /** Vibration pattern, starting with a pause. */
 const BUZZ: Partial<Record<Name, number[]>> = { alarm: [0, 900, 500, 900, 1100], ring: [0, 700, 900], notice: [0, 240], note_drop: [0, 120, 90, 160] };
 
@@ -44,5 +46,5 @@ export function hush(name: Name) {
   if (!looping.size) Vibration.cancel();
 }
 export function play(name: Name) {
-  if (!looping.size) start(name, false);
+  if (!looping.size && !recording.on) start(name, false);
 }

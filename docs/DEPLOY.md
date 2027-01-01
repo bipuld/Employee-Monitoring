@@ -91,13 +91,15 @@ In this app the phone keeps the alarms itself, so they also come while the serve
 
 ## Assistant
 
-The assistant runs on `gpt-oss-120b`, an open model, through Groq's free plan.
+The assistant runs on open models through Groq's free plan: `gpt-oss-120b` for text, `whisper-large-v3` for speech and `qwen3.8-27b` for photos. One key is enough for all of them.
 
 1. Make a key at [console.groq.com/keys](https://console.groq.com/keys). No card is needed.
 2. On Render, open the service, then **Environment**, and add `GROQ_API_KEY`. Render restarts the server.
-3. In Groq's **Data Controls**, switch on **Zero Data Retention**, so that no texts are kept there.
+3. In Groq's **Data Controls**, switch on **Zero Data Retention**, so that no texts, recordings or photos are kept there.
 
-The limits of the free plan are shown at [console.groq.com/settings/limits](https://console.groq.com/settings/limits). They count for the key, so all companies on the server share them. When the large model has reached its limit, `gpt-oss-20b` takes over, and after that people are asked to try again later. For many companies, use a paid plan there. `AI_URL` and `AI_MODELS` switch to another service.
+The limits of the free plan are shown at [console.groq.com/settings/limits](https://console.groq.com/settings/limits). They count for the key, so all companies on the server share them. When the large model has reached its limit, `gpt-oss-20b` takes over, then `qwen3.8-27b`, and after that people are asked to try again later. For many companies, use a paid plan there. `AI_URL`, `AI_MODELS`, `AI_VOICE_MODELS` and `AI_PHOTO_MODELS` switch to another service. With `off` for the last two, the microphone or the camera button is hidden.
+
+Recordings are at most one minute long. Recordings and photos go to Groq to be read and are not stored on this server. `qwen3.8-27b` is a preview model there, so Groq can replace it at short notice; then set `AI_PHOTO_MODELS` to its successor.
 
 Each owner can switch the assistant off for their company, under **Settings > AI assistant**.
 

@@ -8,6 +8,7 @@ import { toast, useNewTask } from '../lib/store'
 import { addDays, at, isoDay, timeOf } from '../lib/time'
 import type { Repeat, Task, TaskDetail, TaskInput } from '../lib/types'
 import { PRIORITY, REPEAT } from './Task'
+import { PhotoTask, Speak } from './Speak'
 import { Button, Field, IconButton, Pick, Sheet, Switch, TextField, Who } from './ui'
 
 const ALARMS = [[0, 'At the time'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [1440, '1 day before']] as const
@@ -71,10 +72,10 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
     setPriority(d.priority ?? 1)
     setSteps(d.steps ?? [])
   }
-  async function ask(what: 'task' | 'steps') {
+  async function ask(what: 'task' | 'steps', said = words) {
     setThinking(what)
     try {
-      if (what === 'task') fill(await draftTask(words.trim()))
+      if (what === 'task') fill(await draftTask(said.trim()))
       else setSteps((await api<{ steps: string[] }>('/api/ai/steps/', { method: 'POST', body: { title: title.trim(), notes }, wait: 90000 })).steps)
     } catch (e) {
       toast({ title: problem(e), tone: 'bad' })
@@ -111,6 +112,8 @@ export function TaskForm({ task, start = {}, onClose }: { task?: Task & Partial<
           <div className="ask-ai">
             <Sparkles size={17} />
             <input aria-label="Describe the task in your own words" placeholder="Say it in your own words: tell all staff to read the refund rules by Friday 5pm" value={words} maxLength={2000} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (words.trim()) void ask('task') } }} />
+            <Speak names label="Say the task" disabled={!!thinking} done={(said) => { setWords(said); return ask('task', said) }} />
+            <PhotoTask disabled={!!thinking} done={fill} />
             <Button small busy={thinking === 'task'} disabled={!words.trim() || !!thinking} onClick={() => void ask('task')}>Fill in</Button>
           </div>
         )}

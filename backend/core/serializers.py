@@ -36,13 +36,18 @@ def jpeg(text):
     return data
 
 
+def picture_type(data):
+    """Content type of a picture, from its content, or an empty string."""
+    return "image/png" if data.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg" if data.startswith(b"\xff\xd8\xff") else "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else ""
+
+
 def picture(text):
     """Decode a base64 image. The type is detected from its content, not the declared one."""
     try:
         data = base64.b64decode(str(text or "").rpartition(",")[2], validate=True)
     except (binascii.Error, ValueError):
         raise serializers.ValidationError({"logo": ["Not a picture."]})
-    kind = "image/png" if data.startswith(b"\x89PNG\r\n\x1a\n") else "image/jpeg" if data.startswith(b"\xff\xd8\xff") else "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else ""
+    kind = picture_type(data)
     if not kind:
         raise serializers.ValidationError({"logo": ["Use a PNG, JPEG or WebP picture."]})
     if len(data) > 1024 * 1024:

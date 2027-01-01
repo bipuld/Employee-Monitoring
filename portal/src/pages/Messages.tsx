@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { Reword } from '../components/Reword'
+import { Speak } from '../components/Speak'
 import { Empty, IconButton, Loading, Trouble, Who } from '../components/ui'
 import { me } from '../lib/api'
 import { startCall } from '../lib/calls'
@@ -154,6 +155,7 @@ function Write({ chat }: { chat: string }) {
         onChange={(e) => { setText(e.target.value); if (e.target.value) typing(chat) }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
       />
+      <Speak label="Speak instead of typing" done={(said) => { setText((old) => `${old.trim()} ${said}`.trim().slice(0, 2000)); box.current?.focus() }} />
       <Reword text={text} change={(words) => { setText(words.slice(0, 2000)); box.current?.focus() }} />
       <button type="submit" className="write-send" aria-label="Send" disabled={!text.trim()}><SendHorizontal size={18} /></button>
     </form>

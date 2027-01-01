@@ -4,15 +4,17 @@ import { Pressable, TextInput, View } from 'react-native';
 
 import { TaskList, TaskRow, finished, hourOf } from '@/components/Task';
 import { DayCard } from '@/components/DayCard';
+import { PhotoTask, Speak } from '@/components/Speak';
 import { Top } from '@/components/Top';
 import { Body, Button, Empty, Icon, Loading, Section, Trouble, Txt, Wrong } from '@/components/ui';
 import { askToRing, mayRing } from '@/lib/alarms';
-import { me } from '@/lib/api';
+import { me, problem } from '@/lib/api';
 import { askToFill, mayFill } from '@/lib/lock';
-import { again, useAddTask, useAi, useAlarms, useSummary, useTasks } from '@/lib/queries';
+import { again, draftTask, useAddTask, useAi, useAlarms, useSummary, useTasks } from '@/lib/queries';
+import { handed, toast } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 import { anyTime, clock, daysFromToday, dueText, readWhen } from '@/lib/time';
-import type { Task } from '@/lib/types';
+import type { Task, TaskInput } from '@/lib/types';
 
 export default function Today() {
   const { data, error, refetch } = useTasks({ view: 'today', scope: 'mine' });
@@ -115,11 +117,26 @@ function QuickAdd() {
     today.setHours(23, 59, 0, 0);
     add.mutate({ title: read.title, due_at: (read.due ?? today).toISOString(), assignee: me()!.id, ...(read.timed && ring && { alarm_before: 0 }) }, { onSuccess: () => setText('') });
   }
+  /** A spoken or photographed task opens in the form, to be checked before it is saved. */
+  function check(task: Partial<TaskInput>) {
+    handed.task = task;
+    router.push('/task/form');
+  }
+  async function spoken(said: string) {
+    try {
+      check(await draftTask(said));
+    } catch (e) {
+      setText(said.slice(0, 200));
+      toast({ title: problem(e), tone: 'bad' });
+    }
+  }
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderRadius: 18, borderWidth: 1.5, borderColor: text ? c.ink : c.line, paddingLeft: 16, paddingRight: 6, minHeight: 56 }}>
         <TextInput accessibilityLabel="Add a task" placeholder="Call Qatar Airways 5pm" placeholderTextColor={c.soft} value={text} onChangeText={setText} onSubmitEditing={save} returnKeyType="done" maxLength={200} style={{ flex: 1, minWidth: 0, fontFamily: 'Onest400', fontSize: 16, color: c.ink, paddingVertical: 12, outlineWidth: 0 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Add task" disabled={!text.trim()} onPress={save} style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: text.trim() ? c.sun : c.lift }}><Icon name="arrow-up" size={23} color={text.trim() ? c.onSun : c.soft} /></Pressable>
+        <Speak names label="Say a task" done={spoken} />
+        {!text && <PhotoTask done={check} />}
+        {!!text.trim() && <Pressable accessibilityRole="button" accessibilityLabel="Add task" onPress={save} style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.sun }}><Icon name="arrow-up" size={23} color={c.onSun} /></Pressable>}
       </View>
       {read.due && (
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center', marginLeft: 4 }}>

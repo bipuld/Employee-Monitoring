@@ -14,6 +14,8 @@ urlpatterns = [
     path("dashboard/", views.DashboardView.as_view()),
     path("ai/", ai_views.AiView.as_view()),
     path("ai/task/", ai_views.AiTaskView.as_view()),
+    path("ai/voice/", ai_views.AiVoiceView.as_view()),
+    path("ai/photo/", ai_views.AiPhotoView.as_view()),
     path("ai/steps/", ai_views.AiStepsView.as_view()),
     path("ai/reply/", ai_views.AiReplyView.as_view()),
     path("ai/day/", ai_views.AiDayView.as_view()),

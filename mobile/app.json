@@ -43,8 +43,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Staff Management System uses the camera for photos and video calls.",
-          "microphonePermission": "Staff Management System uses the microphone when you call a colleague.",
+          "cameraPermission": "Staff Management System uses the camera for photos, video calls and tasks from a photo.",
+          "microphonePermission": "Staff Management System uses the microphone when you call a colleague or speak a task or a message.",
           "photosPermission": false
         }
       ],
@@ -59,7 +59,7 @@
       ],
       "react-native-notify-kit",
       "expo-background-task",
-      ["expo-audio", { "microphonePermission": "Staff Management System uses the microphone when you call a colleague.", "enableBackgroundPlayback": false }],
+      ["expo-audio", { "microphonePermission": "Staff Management System uses the microphone when you call a colleague or speak a task or a message.", "enableBackgroundPlayback": false }],
       "@react-native-community/datetimepicker"
     ]
   }

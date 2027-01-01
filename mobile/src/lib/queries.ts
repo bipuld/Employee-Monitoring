@@ -43,10 +43,13 @@ export const useNotices = () => useQuery({ queryKey: ['notices'], queryFn: () =>
 export const useAlarms = () => useQuery({ queryKey: ['alarms'], queryFn: () => api<Task[]>('/api/alarms/'), refetchInterval: 60000 });
 
 /** Whether the assistant is enabled on the server. */
-export const useAi = () => !!useQuery({ queryKey: ['ai'], staleTime: 300000, queryFn: () => api<{ on: boolean }>('/api/ai/') }).data?.on;
+export const useAiState = () => useQuery({ queryKey: ['ai'], staleTime: 300000, queryFn: () => api<{ on: boolean; voice?: boolean; photo?: boolean }>('/api/ai/') }).data;
+export const useAi = () => !!useAiState()?.on;
 export const askAi = <T,>(what: 'ask' | 'mail' | 'write', body: object) => api<T>(`/api/ai/${what}/`, { method: 'POST', body, wait: 90000 });
 export async function draftTask(text: string): Promise<Partial<TaskInput>> {
-  const { people, everyone, ...d } = await api<Draft>('/api/ai/task/', { method: 'POST', body: { text }, wait: 90000 });
+  return taskOf(await api<Draft>('/api/ai/task/', { method: 'POST', body: { text }, wait: 90000 }));
+}
+export function taskOf({ people, everyone, ...d }: Draft): Partial<TaskInput> {
   return { ...d, ...(everyone ? { everyone } : people.length > 1 ? { people } : people.length ? { assignee: people[0] } : {}) };
 }
 

@@ -540,7 +540,7 @@ class Assistant(Base):
 
     def test_without_a_key_it_says_so(self):
         with patch("work.ai.ready", return_value=False):
-            self.assertEqual(self.as_(self.call).get("/api/ai/").data, {"on": False, "set_up": False})
+            self.assertEqual(self.as_(self.call).get("/api/ai/").data, {"on": False, "set_up": False, "voice": False, "photo": False})
             self.assertEqual(self.as_(self.call).post("/api/ai/steps/", {"title": "x"}, format="json").status_code, 503)
 
     def test_a_question_is_answered_from_what_the_person_may_see(self):
@@ -574,12 +574,32 @@ class Assistant(Base):
         self.assertEqual(r.data, {"subject": "Visa papers", "text": "Dear guest"})
         self.assertEqual(self.as_(self.call).post("/api/ai/reply/", {"text": ""}, format="json").status_code, 400)
 
+    def test_a_photo_becomes_a_draft(self):
+        from .ai import Draft
+
+        send = lambda data: self.as_(self.call).post("/api/ai/photo/", data, content_type="application/octet-stream")
+        with self.answered(Draft, title="Check the ticket", notes="PNR ABC123", steps=[], priority="normal", due=None, has_time=False, who="me", people=[], desk=None) as asked:
+            self.assertEqual(send(b"\xff\xd8\xff photo").data["title"], "Check the ticket")
+        self.assertEqual(asked.call_args.kwargs["photo"], ("image/jpeg", b"\xff\xd8\xff photo"))
+        self.assertEqual((send(b"<svg>").status_code, send(b"").status_code, send(b"\xff\xd8\xff" + b"x" * 3_000_000).status_code), (415, 413, 413))
+        self.assertEqual(Task.objects.count(), 0)
+
+    def test_speech_becomes_text(self):
+        send = lambda data, more="": self.as_(self.call).post(f"/api/ai/voice/{more}", data, content_type="application/octet-stream")
+        with patch("work.ai.hear", return_value="Call the hotel") as heard:
+            self.assertEqual(send(b"OggS sound").data, {"text": "Call the hotel"})
+            self.assertEqual(heard.call_args.args[1], "")
+            send(b"OggS sound", "?task=1")
+        self.assertIn(self.owner.name, heard.call_args.args[1])
+        self.assertNotIn(self.stranger.name, heard.call_args.args[1])
+        self.assertEqual(send(b"MZ program").status_code, 415)
+
     def test_the_owner_can_switch_it_off(self):
         with self.settings(AI_KEY="k"):
             self.assertTrue(self.as_(self.call).get("/api/ai/").data["on"])
             self.assertEqual(self.as_(self.call).patch("/api/company/", {"assistant": False}, format="json").status_code, 403)
             self.assertEqual(self.as_(self.owner).patch("/api/company/", {"assistant": False}, format="json").status_code, 200)
-            self.assertEqual(self.as_(self.call).get("/api/ai/").data, {"on": False, "set_up": True})
+            self.assertEqual(self.as_(self.call).get("/api/ai/").data, {"on": False, "set_up": True, "voice": False, "photo": False})
             self.assertEqual(self.as_(self.call).post("/api/ai/ask/", {"text": "x"}, format="json").status_code, 503)
 
 
@@ -648,3 +668,36 @@ class AssistantService(SimpleTestCase):
         self.run_with(self.good("One"), keep=60)
         self.assertEqual(self.run_with(keep=60), ["One"])
         self.assertEqual(self.sent, [])
+
+    def test_a_photo_goes_to_the_model_that_sees(self):
+        from . import ai
+
+        with self.settings(AI_PHOTO_MODELS=["qwen/qwen3.8-27b"]), patch("work.ai.send", return_value={"choices": [self.good("One")]}) as sent:
+            self.assertEqual(ai.ask(ai.Steps, "Look", {}, photo=("image/png", b"abc")).steps, ["One"])
+        body = json.loads(sent.call_args.args[1])
+        self.assertEqual((body["model"], body["reasoning_effort"], body["response_format"]["json_schema"]["strict"]), ("qwen/qwen3.8-27b", "none", False))
+        self.assertEqual(body["messages"][1]["content"][1]["image_url"]["url"], "data:image/png;base64,YWJj")
+
+    def hear(self, *answers):
+        from . import ai
+
+        with self.settings(AI_VOICE_MODELS=["whisper-large-v3", "turbo"]), patch("work.ai.urllib.request.urlopen", side_effect=[a if isinstance(a, Exception) else io.BytesIO(json.dumps(a).encode()) for a in answers]) as sent:
+            self.sent = sent
+            return ai.hear(b"OggS\x00sound", "Ramesh")
+
+    def test_speech(self):
+        said = {"text": "x", "segments": [{"text": " होटलमा ", "no_speech_prob": 0.01}, {"text": " Thank you.", "no_speech_prob": 0.97}]}
+        self.assertEqual(self.hear(said), "होटलमा")
+        wish = self.sent.call_args.args[0]
+        self.assertEqual(wish.full_url, "https://ai.example/v1/audio/transcriptions")
+        for part in (b'name="model"\r\n\r\nwhisper-large-v3\r\n', b'filename="speech.ogg"', b"OggS\x00sound\r\n--", b"Ramesh"):
+            self.assertIn(part, wish.data)
+        with self.assertLogs("work.ai", "WARNING"):
+            self.assertEqual(self.hear(HTTPError("x", 429, "", {}, io.BytesIO(b"")), {"text": "Hello"}), "Hello")
+
+    def test_silence(self):
+        from .ai import Unavailable
+
+        for answer in ({"text": "Thank you.", "segments": [{"text": "Thank you.", "no_speech_prob": 0.9}]}, {"text": " "}):
+            with self.assertRaisesRegex(Unavailable, "Nothing was heard"):
+                self.hear(answer)

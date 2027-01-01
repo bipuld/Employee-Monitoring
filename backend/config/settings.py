@@ -299,7 +299,10 @@ DEFAULT_FROM_EMAIL = f"Staff Management System <{parseaddr(os.environ.get('EMAIL
 # Assistant (work/ai.py). Groq's free plan is the standard; AI_URL takes any service with the same kind of address.
 AI_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 AI_URL = (os.environ.get("AI_URL", "").strip() or "https://api.groq.com/openai/v1").rstrip("/")
-AI_MODELS = [m.strip() for m in (os.environ.get("AI_MODELS", "").strip() or "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",") if m.strip()]
+AI_MODELS = [m.strip() for m in (os.environ.get("AI_MODELS", "").strip() or "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b").split(",") if m.strip()]
+# Speech and photos. "off" hides the microphone or the camera, for a service that has no such model.
+AI_VOICE_MODELS = [m.strip() for m in (os.environ.get("AI_VOICE_MODELS", "").strip() or "whisper-large-v3,whisper-large-v3-turbo").split(",") if m.strip() not in ("", "off")]
+AI_PHOTO_MODELS = [m.strip() for m in (os.environ.get("AI_PHOTO_MODELS", "").strip() or "qwen/qwen3.8-27b").split(",") if m.strip() not in ("", "off")]
 # Encrypts stored mailbox passwords. Derived from SECRET_KEY if empty. Changing it invalidates saved mailboxes.
 MAILBOX_KEY = os.environ.get("MAILBOX_KEY", "")
 # Staff open their Google mailbox by signing in, see inbox/google.py and docs/DEPLOY.md. Without these they need an app password.

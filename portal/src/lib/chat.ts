@@ -91,7 +91,7 @@ function inOrder<T>(work: () => Promise<T>) {
 }
 
 /** Resize photos and convert them to JPEG before upload. */
-async function asPhoto(file: File) {
+export async function asPhoto(file: File) {
   const image = await createImageBitmap(file)
   const part = Math.min(1, 2000 / Math.max(image.width, image.height))
   const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * part), height: Math.round(image.height * part) })

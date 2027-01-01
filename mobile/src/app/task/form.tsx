@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { DESK_ICON, PRIORITY, REPEAT } from '@/components/Task';
+import { PhotoTask, Speak } from '@/components/Speak';
 import { When } from '@/components/When';
 import { Body, Button, Card, Chip, Field, Icon, IconButton, Loading, Pick, Section, Select, SwitchRow, Txt, Who, Wrong } from '@/components/ui';
 import { ApiError, api, me, problem } from '@/lib/api';
@@ -85,10 +86,10 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
     setPriority(d.priority ?? 1);
     setSteps(d.steps ?? []);
   }
-  async function ask(what: 'task' | 'steps') {
+  async function ask(what: 'task' | 'steps', said = words) {
     setThinking(what);
     try {
-      if (what === 'task') fill(await draftTask(words.trim()));
+      if (what === 'task') fill(await draftTask(said.trim()));
       else setSteps((await api<{ steps: string[] }>('/api/ai/steps/', { method: 'POST', body: { title: title.trim(), notes }, wait: 90000 })).steps);
     } catch (e) {
       toast({ title: problem(e), tone: 'bad' });
@@ -121,7 +122,11 @@ function Form({ task, start }: { task?: TaskDetail; start: Partial<TaskInput> })
       {!task && ai && (
         <Card style={{ backgroundColor: c.sunSoft }}>
           <Field label="Say it in your own words" value={words} onChangeText={setWords} multiline maxLength={2000} placeholder="Tell all staff to read the refund rules by Friday 5pm" />
-          <Button small icon="creation" title="Fill in the task" busy={thinking === 'task'} disabled={!words.trim() || !!thinking} onPress={() => void ask('task')} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Button small icon="creation" title="Fill in the task" busy={thinking === 'task'} disabled={!words.trim() || !!thinking} onPress={() => void ask('task')} style={{ flex: 1, marginRight: 6 }} />
+            <Speak names label="Say the task" done={(said) => { setWords(said); return ask('task', said); }} />
+            <PhotoTask done={fill} />
+          </View>
         </Card>
       )}
       <Field label="What needs to be done" value={title} onChangeText={setTitle} maxLength={200} autoFocus={!task && !ai} placeholder="Reissue the Doha ticket for Mrs. Karki" error={wrong('title')} />

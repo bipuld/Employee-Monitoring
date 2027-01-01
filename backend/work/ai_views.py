@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.db.models import F, Q
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -8,12 +9,17 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.models import User
 from core.regions import zone
+from core.serializers import picture_type
 from core.views import IsManager, IsMember
 
 from . import ai
 from .models import Task
 from .views import DashboardView
+
+
+MOST_SOUND, MOST_PHOTO = 4_000_000, 3_000_000  # bytes; the website and the app send far less
 
 
 class Helper(APIView):
@@ -35,7 +41,8 @@ class AiView(APIView):
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
-        return Response({"on": ai.ready(request.user.company), "set_up": ai.ready()})
+        on = ai.ready(request.user.company)
+        return Response({"on": on, "set_up": ai.ready(), "voice": on and bool(settings.AI_VOICE_MODELS), "photo": on and bool(settings.AI_PHOTO_MODELS)})
 
 
 class AiTaskView(Helper):
@@ -43,6 +50,42 @@ class AiTaskView(Helper):
     def post(self, request):
         text = serializers.CharField(max_length=2000).run_validation(request.data.get("text"))
         return self.reply(lambda: ai.draft(request.user, text))
+
+
+def upload(request, limit):
+    """The raw request body, or None when it is empty or too large."""
+    length = request.META.get("CONTENT_LENGTH") or "0"
+    data = b"" if length.isdecimal() and int(length) > limit else request._request.read(limit + 1)
+    return data if 0 < len(data) <= limit else None
+
+
+class AiVoiceView(Helper):
+    """A short recording as text. It is not kept."""
+
+    @extend_schema(request={"application/octet-stream": bytes}, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        sound = upload(request, MOST_SOUND)
+        if sound is None:
+            return Response({"code": "too_large", "detail": "This recording is too long."}, status=413)
+        if not ai.sound_type(sound):
+            return Response({"code": "not_supported", "detail": "This is not a recording."}, status=415)
+        # Names help to spell them, but also pull other languages towards Latin letters, so only for tasks.
+        names = User.objects.filter(company=request.user.company_id, is_active=True).values_list("name", flat=True)[:40] if request.query_params.get("task") else []
+        return self.reply(lambda: {"text": ai.hear(sound, ", ".join(names))})
+
+
+class AiPhotoView(Helper):
+    """A task from a photo. The photo is not kept."""
+
+    @extend_schema(request={"application/octet-stream": bytes}, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        photo = upload(request, MOST_PHOTO)
+        if photo is None:
+            return Response({"code": "too_large", "detail": "This photo is too large."}, status=413)
+        kind = picture_type(photo)
+        if not kind:
+            return Response({"code": "not_supported", "detail": "Use a JPEG, PNG or WebP photo."}, status=415)
+        return self.reply(lambda: ai.draft(request.user, "", (kind, photo)))
 
 
 class AiStepsView(Helper):

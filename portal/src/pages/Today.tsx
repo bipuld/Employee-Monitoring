@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Hero } from '../components/Hero'
 import { TaskRow, finished, hourOf, isLate } from '../components/Task'
 import { AskPermit, isIphone } from '../components/Iphone'
+import { PhotoTask, Speak } from '../components/Speak'
 import { Empty, Loading, Trouble } from '../components/ui'
-import { me } from '../lib/api'
-import { useAddTask, useSummary, useTasks } from '../lib/queries'
+import { me, problem } from '../lib/api'
+import { draftTask, useAddTask, useSummary, useTasks } from '../lib/queries'
+import { newTask, toast } from '../lib/store'
 import { anyTime, clock, daysFromToday, dueText, readWhen } from '../lib/time'
 import type { Task } from '../lib/types'
 
@@ -26,6 +28,15 @@ function QuickAdd() {
       { onSuccess: () => setText('') },
     )
   }
+  /** A spoken task opens in the form, to be checked before it is saved. */
+  async function spoken(said: string) {
+    try {
+      newTask(await draftTask(said))
+    } catch (e) {
+      setText(said.slice(0, 200))
+      toast({ title: problem(e), tone: 'bad' })
+    }
+  }
   return (
     <form className="quick" onSubmit={save}>
       <input aria-label="Add a task" placeholder="Add a task, for example: Call Qatar Airways 5pm" value={text} maxLength={200} onChange={(e) => setText(e.target.value)} />
@@ -35,6 +46,8 @@ function QuickAdd() {
           {read.timed && <label><input type="checkbox" checked={ring} onChange={(e) => setRing(e.target.checked)} /> Alarm</label>}
         </span>
       )}
+      <Speak names label="Say a task" done={spoken} />
+      <PhotoTask done={newTask} />
       <button type="submit" aria-label="Add task" disabled={!text.trim() || add.isPending}><ArrowUp size={19} strokeWidth={2.5} /></button>
       {add.isError && <p className="field-error" role="alert">This was not saved. Try again.</p>}
     </form>
