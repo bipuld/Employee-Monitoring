@@ -7,6 +7,7 @@ from unittest.mock import patch
 from channels.testing import WebsocketCommunicator
 from django.core import mail as outbox
 from django.core.cache import cache
+from django.core.management import CommandError, call_command
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient, APITestCase
 
@@ -92,9 +93,19 @@ class Accounts(APITestCase):
                 self.login("cal@example.com", "wrong")
             self.assertEqual((self.login("cal@example.com"), self.login("vi@example.com")), (429, 200))
 
-    def test_createsuperuser_asks_for_username_email_password(self):
-        from django.core.management import call_command
+    def test_createsuperuser_says_who_has_the_email(self):
+        User.objects.create_user(password="a-long-pass-1", username="maya", name="Maya", email="maya@example.com", role="owner")
+        for email, text in (("Maya@example.com", 'account "maya"'), ("", "")):
+            with patch.dict("os.environ", DJANGO_SUPERUSER_PASSWORD="a-long-pass-1"):
+                try:
+                    call_command("createsuperuser", interactive=False, username="admin", email=email, verbosity=0)
+                    self.assertFalse(text)
+                except CommandError as e:
+                    self.assertTrue(text)
+                    self.assertIn(text, str(e))
+        self.assertTrue(User.objects.get(username="admin").is_superuser)
 
+    def test_createsuperuser_asks_for_username_email_password(self):
         with patch.dict("os.environ", {"DJANGO_SUPERUSER_PASSWORD": PASSWORD}):
             call_command("createsuperuser", interactive=False, username="Admin", email="admin@example.com", verbosity=0)
         admin = User.objects.get(username="admin")

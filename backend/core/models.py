@@ -81,6 +81,9 @@ class UserManager(BaseUserManager):
     def create_superuser(self, username, email=None, password=None, **extra):
         # Superusers run the whole system from /admin/, so they belong to no company.
         # Only someone with access to the server can run this, so the address needs no code.
+        taken = email and self.using(self._db).filter(email__iexact=email.strip()).first()
+        if taken:  # one sentence on the terminal instead of a database error
+            raise ValidationError(f"{email.strip()} already belongs to the account \"{taken.username or taken.name}\". Use another email, or leave it empty.")
         extra = {"name": username, "email_verified": bool(email), **extra}
         return self.create_user(password=password, username=username, email=email, is_staff=True, is_superuser=True, **extra)
 
