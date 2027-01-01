@@ -143,19 +143,43 @@ def push(user, title, body, data, photo="", **look):
     from . import jobs, tasks
 
     kind = "call" if "call" in data else "message" if "chat" in data else "alarm" if data.get("kind") == "task_alarm" else "news"
+    seconds = 40 if kind == "call" else 12 * 3600  # calls expire quickly, the rest waits until the device is online
+    phones = list(user.devices.all())
     messages = [
         {"to": device.token, "title": title, "body": body[:180], "sound": "alarm.wav" if kind == "alarm" else "ring.wav" if kind == "call" else "default",
          "channelId": {"call": "calls", "message": "messages", "alarm": "alarms", "news": "tasks"}[kind],
          **({"categoryId": kind} if kind != "news" else {}), "priority": "high", "data": data}
-        for device in user.devices.all()
+        for device in phones if device.token.startswith("Expo")
     ]
     browsers = list(user.browsers.values_list("pk", flat=True))
     if browsers:
         payload = {"title": title, "body": body[:240], "lang": user.language, "photo": f"/api/photo/{photo}/" if photo else "", **{k: v for k, v in look.items() if v}, **data}
-        # Calls expire quickly, other notifications can wait until the device is online.
-        transaction.on_commit(lambda: [jobs.run(tasks.send_browser, b, payload, 40 if "call" in data else 12 * 3600) for b in browsers])
+        transaction.on_commit(lambda: [jobs.run(tasks.send_browser, b, payload, seconds) for b in browsers])
+    _wake(phones, for_android(kind, title, body, data), seconds)
     if messages and settings.PUSH_ENABLED:
         transaction.on_commit(lambda: jobs.run(tasks.send_push, messages))
+
+
+def for_android(kind, title, body, data):
+    """Calls and alarms wake the app, which rings by itself. Android shows the others without starting it."""
+    if kind == "call":
+        return {"kind": "call", "call": data["call"], "name": title, "text": body, "group": "1" if data.get("group") else ""}
+    if kind == "alarm":
+        return {"kind": "alarm", "task": data.get("task", ""), "name": body}
+    return {"title": title, "message": body[:180], "channelId": "messages" if kind == "message" else "tasks", "body": json.dumps(data, ensure_ascii=False)}
+
+
+def _wake(phones, data, seconds):
+    from . import firebase, jobs, tasks
+
+    ids = [d.pk for d in phones if not d.token.startswith("Expo")]
+    if ids and firebase.ready():
+        transaction.on_commit(lambda: [jobs.run(tasks.send_phone, pk, data, seconds) for pk in ids])
+
+
+def stop_ringing(users, call):
+    """The call was answered, declined or given up, so their phones go quiet."""
+    _wake(list(PushDevice.objects.filter(user__in=users)), {"kind": "call_over", "call": str(call.pk)}, 40)
 
 
 def _send_all(messages):

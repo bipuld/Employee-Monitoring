@@ -12,10 +12,12 @@ import { useEffect } from 'react';
 
 import { AlarmLayer } from '@/components/AlarmLayer';
 import { CallLayer } from '@/components/CallLayer';
+import { LockLayer } from '@/components/LockLayer';
 import { Toasts } from '@/components/Toasts';
 import { UpdateLayer } from '@/components/UpdateLayer';
 import { clearAlarms } from '@/lib/alarms';
 import { api, loadSession, setUser, useSession } from '@/lib/api';
+import { checkRinging } from '@/lib/calls';
 import { useLive } from '@/lib/live';
 import { listenForTaps, registerPush } from '@/lib/push';
 import { cache, forgetData, persister } from '@/lib/queries';
@@ -28,6 +30,7 @@ void SplashScreen.preventAutoHideAsync();
 function SignedIn({ id }: { id: number }) {
   useLive(id);
   useEffect(() => {
+    void checkRinging(); // at once, before the live connection: the app may have been opened by a call
     void registerPush();
     void api<User>('/api/me/').then(setUser, () => undefined);
     return listenForTaps();
@@ -105,6 +108,7 @@ export default function Root() {
       {id && <SignedIn key={id} id={id} />}
       <Toasts />
       <UpdateLayer />
+      <LockLayer />
     </PersistQueryClientProvider>
   );
 }

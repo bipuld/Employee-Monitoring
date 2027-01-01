@@ -9,7 +9,7 @@ from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.utils import timezone
 
-from . import mail
+from . import firebase, mail
 from . import departments
 from .models import Company, Invitation, User
 
@@ -109,7 +109,7 @@ def dashboard(request, context):
         checks=[
             {"label": "Email sending", "on": mail.ready(), "hint": "Without it, invitation links are passed on by hand."},
             {"label": "AI assistant", "on": ready(), "hint": "Needs an API key in backend/.env."},
-            {"label": "Phone push", "on": settings.PUSH_ENABLED, "hint": "Only for an installed phone app."},
+            {"label": "Phone push", "on": firebase.ready() or settings.PUSH_ENABLED, "hint": "Calls ring on a sleeping phone only with FIREBASE_KEY."},
             {"label": "Safe for the internet", "on": not settings.DEBUG, "hint": "This is a local development server (DEBUG=1)."},
         ],
     )

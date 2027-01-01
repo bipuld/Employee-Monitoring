@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { answerAlarm, quietBell, setAlarms } from '@/lib/alarms';
 import { useCall } from '@/lib/calls';
+import { useLock } from '@/lib/lock';
 import { again, cache, setStatus, useAlarms } from '@/lib/queries';
 import { hush, loop } from '@/lib/sounds';
 import { clock, dueText } from '@/lib/time';
@@ -46,6 +47,10 @@ export function AlarmLayer() {
     void quietBell(id); // from here on the app itself rings
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
+  }, [id]);
+  useEffect(() => {
+    useLock.setState({ alarm: !!id });
+    return () => useLock.setState({ alarm: false });
   }, [id]);
   useEffect(() => {
     if (!id || calling) return;

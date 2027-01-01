@@ -260,6 +260,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Push goes out through Expo's push service. Off by default so tests and local
 # runs never call the network.
 PUSH_ENABLED = env_bool("PUSH_ENABLED", False)
+# JSON key of a Firebase service account. Wakes Android phones for calls and messages, see core/firebase.py.
+FIREBASE_KEY = os.environ.get("FIREBASE_KEY", "").strip()
 # Largest video in a message. Videos are kept in the database, so mind its size.
 MAX_VIDEO_MB = int(os.environ.get("MAX_VIDEO_MB", "50"))
 
@@ -373,3 +375,4 @@ UNFOLD = {
 if "test" in sys.argv:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # speed only
     PUSH_ENABLED = False
+    FIREBASE_KEY = ""

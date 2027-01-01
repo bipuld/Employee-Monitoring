@@ -2,10 +2,10 @@ name: Android app
 # After every push: builds the Expo app and puts the APK under Releases, ready to install on a phone.
 on:
   push:
-    branches: [main]
+    branches: [main, try] # try: only checks that it builds
   workflow_dispatch:
 concurrency:
-  group: android
+  group: android-${{ github.ref_name }}
   cancel-in-progress: false # the running build finishes first, then the newest push gets its turn
 
 jobs:
@@ -33,6 +33,15 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
       - run: npm ci --include=dev --no-fund --no-audit
+      - name: Push messages
+        env: { GOOGLE_SERVICES: "${{ secrets.GOOGLE_SERVICES }}" }
+        run: |
+          # Connects the app to Firebase, which wakes sleeping phones for calls. Without it the app works, but hears of calls only while it runs.
+          if [ -z "$GOOGLE_SERVICES" ]; then echo "::notice title=No Firebase::The secret GOOGLE_SERVICES is not set, so calls do not wake a sleeping phone."; exit 0; fi
+          if ! echo "$GOOGLE_SERVICES" | jq -e --arg app "$(jq -r .expo.android.package app.json)" '[.client[].client_info.android_client_info.package_name] | index($app) != null' > /dev/null 2>&1; then
+            echo "::warning title=Wrong file::GOOGLE_SERVICES must be the google-services.json of the app com.staffmanagement.system. Built without it."; exit 0
+          fi
+          echo "$GOOGLE_SERVICES" > google-services.json
       - run: npx expo prebuild --platform android --no-install
       # After prebuild, because the cache is named after the Gradle files it makes.
       - uses: actions/setup-java@v6
@@ -59,6 +68,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: staff-management-apk, path: "${{ runner.temp }}/staff-management.apk" }
       - name: Put it under Releases
+        if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release view app >/dev/null 2>&1 || gh release create app --title "Android app" --notes "The newest build. Open this page on an Android phone, download the APK and install it."

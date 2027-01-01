@@ -8,6 +8,7 @@ import { Top } from '@/components/Top';
 import { Body, Button, Empty, Icon, Loading, Section, Trouble, Txt, Wrong } from '@/components/ui';
 import { askToRing, mayRing } from '@/lib/alarms';
 import { me } from '@/lib/api';
+import { askToFill, mayFill } from '@/lib/lock';
 import { again, useAddTask, useAi, useAlarms, useSummary, useTasks } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 import { anyTime, clock, daysFromToday, dueText, readWhen } from '@/lib/time';
@@ -142,11 +143,12 @@ function MayRing() {
   useEffect(() => {
     void mayRing().then(setOk, () => undefined);
   }, []);
-  if (ok) return null;
+  const fill = ok && !mayFill();
+  if (ok && !fill) return null;
   return (
-    <Pressable accessibilityRole="button" onPress={() => { setOk(true); void askToRing(); }} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: c.sunSoft, borderRadius: 18, padding: 15 }}>
+    <Pressable accessibilityRole="button" onPress={() => { setOk(true); void (fill ? askToFill() : askToRing()); }} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: c.sunSoft, borderRadius: 18, padding: 15 }}>
       <Icon name="alarm-light-outline" size={24} />
-      <View style={{ flex: 1 }}><Txt weight={600}>Allow exact alarms</Txt><Txt size={14}>Without this, your phone may ring late.</Txt></View>
+      <View style={{ flex: 1 }}><Txt weight={600}>{fill ? 'Allow full screen calls' : 'Allow exact alarms'}</Txt><Txt size={14}>{fill ? 'Without this, calls and alarms do not open on a locked phone.' : 'Without this, your phone may ring late.'}</Txt></View>
       <Icon name="chevron-right" size={22} />
     </Pressable>
   );

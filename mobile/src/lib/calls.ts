@@ -1,8 +1,12 @@
+import { AppState } from 'react-native'
 import { create } from 'zustand'
 
 import { ApiError, api, me, post } from './api'
 import { again } from './queries'
 import { hideOnPhone, showOnPhone } from './push'
+import { kit } from './kit'
+import { isLocked } from './lock'
+import { onRing, quietPhone, ringPhone, takeAnswer } from './ringer'
 import { hush, loop } from './sounds'
 import { toast } from './store'
 import type { Call, CallSetup } from './types'
@@ -20,11 +24,39 @@ function quiet() {
   hush('ring')
   hush('calling')
 }
-const tellPhone = (c: Call) => showOnPhone({ id: `call-${c.id}`, kind: 'call', title: c.group ? 'Team call' : c.name, body: c.video ? 'Video call' : 'Voice call', data: { call: c.id } })
+const away = () => AppState.currentState !== 'active'
+/** The open app rings by itself. On a locked phone, or behind another app, the phone does, as loud as its ringer. */
+function ring(c: Call) {
+  const title = c.group ? 'Team call' : c.name
+  const body = c.video ? 'Video call' : 'Voice call'
+  if (kit && (away() || isLocked())) {
+    hush('ring')
+    void ringPhone({ id: c.id, title, body, group: c.group }).catch(() => undefined)
+    return
+  }
+  void quietPhone(c.id)
+  loop('ring')
+  showOnPhone({ id: `call-${c.id}`, kind: 'call', title, body, data: { call: c.id } })
+}
+/** Someone is calling, and nobody has answered yet. */
+function incoming() {
+  const { call, inside } = useCall.getState()
+  return call && !inside && call.caller !== me()?.id && (call.group || call.state === 'ringing') ? call : null
+}
+function arrived(c: Call) {
+  ring(c)
+  void takeAnswer(c.id).then((yes) => { if (yes && incoming()?.id === c.id) void answer() })
+}
+if (kit) AppState.addEventListener('change', () => { const c = incoming(); if (c) ring(c) })
+onRing.answer = (id) => { if (incoming()?.id === id) void answer() }
+onRing.over = (id) => { if (incoming()?.id === id) clear() }
 function clear() {
   quiet()
   const c = now()
-  if (c) hideOnPhone(`call-${c.id}`)
+  if (c) {
+    hideOnPhone(`call-${c.id}`)
+    void quietPhone(c.id)
+  }
   useCall.setState({ call: null, setup: null, inside: false, small: false })
   again('calls')
 }
@@ -49,8 +81,8 @@ export function onCall(c: Call) {
   if (c.state === 'ringing') {
     if (current) return
     useCall.setState({ call: c, setup: null, inside: false, small: false })
-    loop(c.caller === id ? 'calling' : 'ring')
-    if (c.caller !== id) tellPhone(c)
+    if (c.caller === id) loop('calling')
+    else arrived(c)
     if (c.caller === id) early = { id: c.id, setup: post<CallSetup>(`/api/calls/${c.id}/setup/`).catch(() => null) }
     clearTimeout(timer)
     timer = setTimeout(() => (c.caller === id ? void hangUp() : now()?.id === c.id && clear()), RING_MS)
@@ -80,8 +112,7 @@ function onGroup(c: Call) {
   if (!running || current || c.members.includes(id) || c.age * 1000 > RING_MS || heard.has(c.id)) return
   heard.add(c.id)
   useCall.setState({ call: c, setup: null, inside: false, small: false })
-  loop('ring')
-  tellPhone(c)
+  arrived(c)
   clearTimeout(timer)
   timer = setTimeout(() => now()?.id === c.id && !useCall.getState().inside && clear(), RING_MS)
 }
@@ -106,6 +137,7 @@ export async function answer() {
   const c = now()
   if (!c) return
   quiet()
+  void quietPhone(c.id)
   try {
     const reply = post<Call>(`/api/calls/${c.id}/answer/`)
     if (!c.group) early = { id: c.id, setup: reply.then((r) => r.setup ?? null).catch(() => null) } // the live update may come first

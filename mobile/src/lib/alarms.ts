@@ -4,6 +4,8 @@ import { AppState, Platform } from 'react-native';
 
 import { ApiError, loadSession, me, post } from './api';
 import { kit } from './kit';
+import { allowOverLock } from './lock';
+import { onCallEvent } from './ringer';
 import type { Task } from './types';
 
 /**
@@ -35,22 +37,23 @@ const keep = () => Promise.all([AsyncStorage.setItem('alarms', JSON.stringify(kn
 
 // --- Scheduling ---
 
+async function bell(k: typeof Kit, { id, title, at }: Bell): Promise<Kit.Notification> {
+  const { AndroidImportance, AndroidVisibility, AndroidCategory } = k;
+  await k.default.createChannel({ id: CHANNEL, name: 'Alarms', importance: AndroidImportance.HIGH, visibility: AndroidVisibility.PUBLIC, sound: 'alarm', vibration: true, vibrationPattern: [300, 900, 500, 900], bypassDnd: true });
+  return {
+    id: nameOf(id), title, body: 'Time for this task', data: { task: String(id), title, alarm: '1' },
+    android: {
+      channelId: CHANNEL, smallIcon: 'notification_icon', color: '#2F6BFF', importance: AndroidImportance.HIGH, category: AndroidCategory.ALARM, visibility: AndroidVisibility.PUBLIC,
+      loopSound: true, lightUpScreen: true, ongoing: true, autoCancel: false, timeoutAfter: GIVE_UP, showTimestamp: true, timestamp: at,
+      pressAction: { id: 'default', launchActivity: 'default' }, fullScreenAction: { id: 'default', launchActivity: 'default' },
+      actions: [{ title: 'Snooze 10 min', pressAction: { id: 'snooze' } }, { title: 'Stop', pressAction: { id: 'stop' } }],
+    },
+  };
+}
 async function set({ id, title, at }: Bell) {
   if (kit) {
-    const { AndroidImportance, AndroidVisibility, AndroidCategory, AlarmType, TriggerType } = kit;
-    await kit.default.createChannel({ id: CHANNEL, name: 'Alarms', importance: AndroidImportance.HIGH, visibility: AndroidVisibility.PUBLIC, sound: 'alarm', vibration: true, vibrationPattern: [300, 900, 500, 900], bypassDnd: true });
-    await kit.default.createTriggerNotification(
-      {
-        id: nameOf(id), title, body: 'Time for this task', data: { task: String(id), title, alarm: '1' },
-        android: {
-          channelId: CHANNEL, smallIcon: 'notification_icon', color: '#2F6BFF', importance: AndroidImportance.HIGH, category: AndroidCategory.ALARM, visibility: AndroidVisibility.PUBLIC,
-          loopSound: true, lightUpScreen: true, ongoing: true, autoCancel: false, timeoutAfter: GIVE_UP, showTimestamp: true, timestamp: at,
-          pressAction: { id: 'default', launchActivity: 'default' }, fullScreenAction: { id: 'default', launchActivity: 'default' },
-          actions: [{ title: 'Snooze 10 min', pressAction: { id: 'snooze' } }, { title: 'Stop', pressAction: { id: 'stop' } }],
-        },
-      },
-      { type: TriggerType.TIMESTAMP, timestamp: at, alarmManager: { type: AlarmType.SET_ALARM_CLOCK } },
-    );
+    const { AlarmType, TriggerType } = kit;
+    await kit.default.createTriggerNotification(await bell(kit, { id, title, at }), { type: TriggerType.TIMESTAMP, timestamp: at, alarmManager: { type: AlarmType.SET_ALARM_CLOCK } });
     return;
   }
   const N = await load();
@@ -105,6 +108,18 @@ export const setAlarms = (tasks: Task[]) =>
       await set(bell);
       known[name] = mark;
     }
+    await keep();
+  });
+
+/** An alarm the phone had not heard of, because the app was closed since it was set. */
+export const ringNow = (id: number, title: string) =>
+  inTurn(async () => {
+    await recall();
+    if (!kit || known[nameOf(id)] || answers.some((a) => a.task === id)) return;
+    await allowOverLock();
+    const at = Date.now();
+    await kit.default.displayNotification(await bell(kit, { id, title, at }));
+    known[nameOf(id)] = `${at} ${title}`;
     await keep();
   });
 
@@ -170,6 +185,7 @@ export const setOpenTask = (f: typeof open) => {
   open = f;
 };
 async function onEvent({ type, detail }: Kit.Event) {
+  if (detail.notification?.data?.call) return onCallEvent(type, detail);
   const task = Number(detail.notification?.data?.task);
   if (!kit || !task || !detail.notification?.data?.alarm) return;
   const { EventType } = kit;

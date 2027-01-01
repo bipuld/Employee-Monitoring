@@ -75,6 +75,18 @@ def send_browser(self, device, payload, seconds):
         raise self.retry(countdown=pause)
 
 
+@shared_task(bind=True, max_retries=None)
+def send_phone(self, device, data, seconds):
+    from . import firebase
+    from .models import PushDevice
+
+    found = PushDevice.objects.filter(pk=device).first()
+    pause = again(self, PUSH_WAITS)
+    # A call is over by the time of the second retry.
+    if found and not firebase.send(found, data, seconds) and pause is not None and pause < seconds:
+        raise self.retry(countdown=pause)
+
+
 # --- By the clock (CELERY_BEAT_SCHEDULE) ---
 
 

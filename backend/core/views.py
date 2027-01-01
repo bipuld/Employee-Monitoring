@@ -1,4 +1,5 @@
 """Accounts, company settings, notifications and the built portal."""
+import re
 import secrets
 
 from django.conf import settings
@@ -16,7 +17,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from . import accounts, departments, mail, rest
+from . import accounts, departments, firebase, mail, rest
 from .live import make_ticket, tell_many
 from .models import CompanyLogo, PushDevice, User
 from .serializers import CompanySerializer, NotificationSerializer, RegisterSerializer, UserSerializer, check_password, picture
@@ -285,14 +286,16 @@ class NotificationsView(generics.ListAPIView):
 
 
 class PushDeviceView(APIView):
-    @extend_schema(request=inline_serializer("PushToken", {"token": serializers.CharField()}), responses={204: None})
+    @extend_schema(request=inline_serializer("PushToken", {"token": serializers.CharField()}), responses=OpenApiTypes.OBJECT)
     def post(self, request):
         token = str(request.data.get("token", ""))
-        if not token.startswith(("ExponentPushToken[", "ExpoPushToken[")) or len(token) > 200:
-            raise ValidationError({"token": ["Not an Expo push token."]})
+        expo = token.startswith(("ExponentPushToken[", "ExpoPushToken["))
+        if not (expo and len(token) <= 200) and not re.fullmatch(r"[\w:-]{60,512}", token, re.ASCII):
+            raise ValidationError({"token": ["Not a push token."]})
         # On a shared phone, the token belongs to the last signed-in user.
         PushDevice.objects.update_or_create(token=token, defaults={"user": request.user})
-        return Response(status=204)
+        # While nothing can be sent there, the app goes on telling the phone by itself.
+        return Response({"on": settings.PUSH_ENABLED if expo else firebase.ready()})
 
     @extend_schema(responses={204: None})
     def delete(self, request):

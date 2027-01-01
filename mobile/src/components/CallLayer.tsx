@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { me } from '@/lib/api';
 import { answer, decline, hangUp, useCall } from '@/lib/calls';
 import { API_URL } from '@/lib/config';
+import { useLock } from '@/lib/lock';
 import { usePerson } from '@/lib/queries';
 import { CallFrame } from './CallFrame';
 import { Face, Icon, IconButton, Txt, type IconName } from './ui';
@@ -17,7 +18,9 @@ const WORDS = {
 
 /** Incoming and active calls, shown above all screens. Can be minimised. */
 export function CallLayer() {
-  const { call, setup, inside, small } = useCall();
+  const { call, setup, inside, small: made } = useCall();
+  const locked = useLock((l) => l.locked);
+  const small = made && !locked; // behind it is the app, which a locked phone must not show
   const edge = useSafeAreaInsets();
   const other = usePerson(call?.person);
   const starter = usePerson(call?.caller);
@@ -34,7 +37,7 @@ export function CallLayer() {
     <View accessibilityViewIsModal={!small} style={talking && small ? [s.small, { top: edge.top + 66 }] : s.full}>
       {/* Loaded while it still rings, so the two are connected sooner after answering. */}
       <View style={talking ? { flex: 1 } : s.hidden}><CallFrame key={call.id} call={call.id} video={call.video} start={start} warm={mine && !call.group} /></View>
-      {talking ? (
+      {talking && locked ? null : talking ? (
         <View style={small ? { position: 'absolute', left: 4, bottom: 4 } : { position: 'absolute', left: 12, top: edge.top + 10 }}>
           <IconButton icon={small ? 'arrow-expand' : 'arrow-collapse'} label={small ? 'Make the call larger' : 'Make the call smaller'} color="#FFFFFF" back="rgba(0,0,0,0.45)" size={small ? 36 : 42} onPress={() => useCall.setState({ small: !small })} />
         </View>

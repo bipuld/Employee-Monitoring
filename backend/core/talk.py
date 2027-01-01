@@ -32,7 +32,7 @@ from rest_framework.views import APIView
 from . import rooms
 from .live import in_call, in_call_key, make_ticket, tell_many
 from .models import Attachment, Call, CallMember, Message, Reaction, Room, User
-from .notify import notify, push
+from .notify import notify, push, stop_ringing
 from .people import card
 from .views import IsMember
 
@@ -352,6 +352,8 @@ def finish(call, state):
     call.save(update_fields=["state", "ended_at"])
     if state == Call.State.MISSED:
         notify(callees(call), "missed_call", name=call.caller.name, person=call.caller_id)
+    if call.room.kind == Room.Kind.TEAM or state != Call.State.ENDED:  # a talk that ends had stopped ringing before
+        stop_ringing(callees(call), call)
     announce_call(call)
 
 
@@ -460,7 +462,7 @@ class CallsView(APIView):
         call = Call.objects.create(company=me.company, room=room, caller=me, video=video, state=Call.State.ACTIVE, answered_at=timezone.now())
         enter(call, me)
         for user in callees(call):
-            push(user, me.company.name, {"en": f"{me.name} started a group call", "ne": f"{me.name} ले समूह कल सुरु गर्नुभयो"}[user.language], {"call": str(call.pk)}, photo=me.photo, url="/messages")
+            push(user, me.company.name, {"en": f"{me.name} started a group call", "ne": f"{me.name} ले समूह कल सुरु गर्नुभयो"}[user.language], {"call": str(call.pk), "group": True}, photo=me.photo, url="/messages")
         return Response(call_data(call, me), status=201)
 
 
@@ -472,6 +474,7 @@ def join_group(call, me):
         if len(now) >= GROUP_LIMIT:
             return Response({"code": "full"}, status=409)
         enter(call, me)
+        stop_ringing([me], call)
     return Response(call_data(call, me))
 
 
@@ -500,6 +503,7 @@ class CallActionView(APIView):
                 return Response({"code": "over"}, status=409)  # someone was faster, or the caller gave up
             call.state, call.answered_by, call.answered_at = Call.State.ACTIVE, me, timezone.now()
             call.save(update_fields=["state", "answered_by", "answered_at"])
+            stop_ringing([me], call)  # on the other devices
             announce_call(call)
             # With everything to connect, which saves the one who answers another request.
             return Response({**call_data(call, me), "setup": setup_data(call, me)})

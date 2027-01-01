@@ -5,14 +5,18 @@ import { AppState, Linking, Platform } from 'react-native';
 
 import { answerAlarm, setOpenTask } from './alarms';
 import { api, post } from './api';
+import { PUSH_TASK } from './ringer';
 
-// While the app is running, notifications arrive over the WebSocket. When it is closed, Expo push delivers them,
-// which requires a custom build and an EAS project id (`npx eas init`).
+// While the app is running, notifications arrive over the WebSocket. When it is closed, Firebase delivers them on
+// Android (google-services.json in the build, FIREBASE_KEY on the server), and Expo on iPhones (an EAS project id).
+const android = Platform.OS === 'android';
 const native = Platform.OS !== 'web';
 const projectId: string | undefined = Constants.expoConfig?.extra?.eas?.projectId;
-const possible = native && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient && Device.isDevice && !!projectId;
+const possible = native && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient && Device.isDevice && (android || !!projectId);
 const load = () => import('expo-notifications');
 let token: string | null = null;
+/** The server can reach this phone while the app is closed. */
+let reached = false;
 let allowed = false;
 
 export async function registerPush() {
@@ -40,21 +44,31 @@ export async function registerPush() {
     ]);
     allowed = (await N.requestPermissionsAsync()).granted;
     if (!allowed || !possible) return;
-    token = (await N.getExpoPushTokenAsync({ projectId })).data;
-    await post('/api/push-device/', { token });
+    if (android) await N.registerTaskAsync(PUSH_TASK);
+    await hand(android ? String((await N.getDevicePushTokenAsync()).data) : (await N.getExpoPushTokenAsync({ projectId })).data);
+    if (android) changes ??= N.addPushTokenListener((t) => void hand(String(t.data)).catch(() => undefined));
   } catch {
     // retried on the next start
   }
 }
+let changes: { remove(): void } | undefined;
+async function hand(mine: string) {
+  if (mine === token) return;
+  token = mine;
+  reached = (await post<{ on: boolean } | undefined>('/api/push-device/', { token: mine }))?.on ?? false;
+}
 export async function unregisterPush() {
   if (token) await api('/api/push-device/', { method: 'DELETE', body: { token } }).catch(() => undefined);
+  changes?.remove();
+  changes = undefined;
   token = null;
+  reached = false;
 }
 
 interface News { title: string; body: string; id?: string; kind?: 'call' | 'message'; data: Record<string, string | number> }
 /** Local notification while in the background. Skipped when push is active. */
 export function showOnPhone({ title, body, id, kind, data }: News) {
-  if (!allowed || token || AppState.currentState === 'active') return;
+  if (!allowed || reached || AppState.currentState === 'active') return;
   void load()
     .then((N) =>
       N.scheduleNotificationAsync({

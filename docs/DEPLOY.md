@@ -65,7 +65,14 @@ Staff only see the sign-in page. They come in through the invitation: accept it,
 - **Updates.** Each build gets a higher number. Installed apps ask the server when they are opened, and about every six hours while closed, and then say *Update available*. Android decides when exactly the closed app may ask, and always asks the person before it installs.
 - **Invitations** have a part for Android and one for iPhone. The Android one has the download link, set in `APP_DOWNLOAD_URL`. The link only works for staff while the repository is public. For a private one, put the file somewhere public and change the value.
 - **Signing.** Without a key of your own the app is signed with Expo's public test key, which is good for trying it, not for customers. Make a key once, keep it safe, and add the secrets `ANDROID_KEYSTORE` (the file in base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. The key and the file must have the same password. Phones then have to install the app anew one time.
-- **Notifications while the app is closed.** Alarms ring anyway, the phone keeps them itself. New tasks and messages need Firebase and an Expo project: run `npx eas-cli init` in `mobile`, add the Firebase key as Expo describes, and set `PUSH_ENABLED=1` on Render.
+- **Calls on a sleeping phone.** An incoming call lights up the screen and rings over the lock screen, with *Answer* and *Decline*. Only Google can wake a phone whose app is closed, so this needs Firebase, which is free for this:
+  1. At [console.firebase.google.com](https://console.firebase.google.com) create a project. Google Analytics is not needed.
+  2. Add an **Android app** with the package name `com.staffmanagement.system` and download `google-services.json`.
+  3. On GitHub, under **Settings > Secrets and variables > Actions**, add the secret `GOOGLE_SERVICES` with the whole content of that file.
+  4. In Firebase, under **Project settings > Service accounts**, press **Generate new private key**. On Render, under **Environment > Secret Files**, add a file named `FIREBASE_KEY` with its whole content. This key is secret: never put it into the repository.
+  5. Run **Actions > Android app > Run workflow**, and update the app on the phones.
+
+  New tasks and messages then arrive on closed phones too. Alarms that the phone knows ring without all this. On Xiaomi, Oppo, Vivo and similar phones, also allow *Autostart* and *Show on lock screen* for the app in the phone's settings.
 
 ## iPhone
 

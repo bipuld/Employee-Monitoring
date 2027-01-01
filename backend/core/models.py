@@ -365,7 +365,7 @@ class CallMember(models.Model):
 
 class PushDevice(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="devices")
-    token = models.CharField(max_length=200, unique=True)
+    token = models.CharField(max_length=512, unique=True)  # of Expo, or of Firebase
     updated_at = models.DateTimeField(auto_now=True)
 
 
