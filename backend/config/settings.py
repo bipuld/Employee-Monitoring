@@ -3,6 +3,7 @@ import os
 import re
 import sys
 from datetime import timedelta
+from email.utils import parseaddr
 from pathlib import Path
 
 import dj_database_url
@@ -286,7 +287,9 @@ EMAIL_TIMEOUT = 12
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").replace(" ", "")  # Google shows it in four groups
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
-DEFAULT_FROM_EMAIL = f"Staff Management System <{os.environ.get('EMAIL_FROM', '').strip() or EMAIL_HOST_USER or 'sms@localhost'}>"
+RELAY_PER_DAY = int(os.environ.get("RELAY_PER_DAY", "80"))  # emails of one company from connected mailboxes, see inbox/relay.py
+# EMAIL_FROM may be written as an address or as "Name <address>".
+DEFAULT_FROM_EMAIL = f"Staff Management System <{parseaddr(os.environ.get('EMAIL_FROM', ''))[1] or EMAIL_HOST_USER or 'sms@localhost'}>"
 # SMS outside Nepal, via Twilio.
 # Assistant (work/ai.py). Groq's free plan is the standard; AI_URL takes any service with the same kind of address.
 AI_KEY = os.environ.get("GROQ_API_KEY", "").strip()

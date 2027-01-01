@@ -1,3 +1,5 @@
+import base64
+import binascii
 import re
 from urllib.parse import urlencode
 
@@ -41,7 +43,7 @@ class MailView(APIView):
             return super().handle_exception(exc)
         if exc.code in ("refused", "reconnect"):
             MailAccount.objects.filter(user=self.request.user).update(broken=True)
-        exc = Response({"code": exc.code, "detail": exc.detail}, status={"gone": 404, "off": 409, "reconnect": 409, "refused": 409, "recipient": 400, "big": 413}.get(exc.code, 502))
+        exc = Response({"code": exc.code, "detail": exc.detail}, status={"gone": 404, "off": 409, "reconnect": 409, "refused": 409, "recipient": 400, "big": 413, "limit": 429}.get(exc.code, 502))
         exc.exception = True
         return exc
 
@@ -204,13 +206,33 @@ def mail_file(request, token):
     return answer
 
 
+class FileSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+    data = serializers.CharField(trim_whitespace=False)
+
+    def validate(self, file):
+        try:
+            data = base64.b64decode(file["data"], validate=True)
+        except (binascii.Error, ValueError) as e:
+            raise ValidationError("This file could not be read.") from e
+        return re.sub(r"[\x00-\x1f/\\\\]", "_", file["name"]), data
+
+
 class SendSerializer(serializers.Serializer):
     to = serializers.ListField(child=serializers.EmailField(), min_length=1, max_length=20)
     cc = serializers.ListField(child=serializers.EmailField(), max_length=20, default=list)
+    bcc = serializers.ListField(child=serializers.EmailField(), max_length=20, default=list)
     subject = serializers.CharField(max_length=250, allow_blank=True, default="")
     text = serializers.CharField(max_length=50_000)
     folder = serializers.ChoiceField(FOLDERS, required=False)
     uid = serializers.IntegerField(min_value=1, required=False)
+    forward = serializers.BooleanField(default=False)
+    files = FileSerializer(many=True, default=list, max_length=10)
+
+    def validate_files(self, files):
+        if sum(len(data) for _, data in files) > box.MOST_FILES:
+            raise ValidationError("The files are larger than 10 MB together.")
+        return files
 
     def validate_subject(self, text):
         return " ".join(text.split())
@@ -218,11 +240,23 @@ class SendSerializer(serializers.Serializer):
 
 class SendView(MailView):
     throttle_scope = "mail"
+    most = box.MOST_FILES * 4 // 3 + 1024 * 1024  # the files as base64, and the text
+
+    def initial(self, request, *args, **kwargs):
+        """Django's own limit for a request is too small for files. This one is only lifted for who is signed in."""
+        super().initial(request, *args, **kwargs)
+        raw = request._request
+        raw._body = raw.read(self.most + 1)
+        if len(raw._body) > self.most:
+            raise ValidationError({"files": ["The files are larger than 10 MB together."]})
 
     @extend_schema(request=SendSerializer, responses=OpenApiTypes.OBJECT)
     def post(self, request):
         body = SendSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         d = body.validated_data
-        reply = {"folder": d["folder"], "uid": d["uid"]} if d.get("uid") and d.get("folder") else None
-        return Response({"refused": box.send(self.account(), d["to"], d["cc"], d["subject"], d["text"], reply)})
+        about = {"folder": d["folder"], "uid": d["uid"]} if d.get("uid") and d.get("folder") else None
+        account = self.account()
+        refused, sender = box.send(account, d["to"], d["cc"], d["subject"], d["text"], about, d["bcc"], d["files"], d["forward"])
+        # Another sender than the own address is told to the person.
+        return Response({"refused": refused, "sender": "" if sender == account.address else sender})

@@ -72,7 +72,13 @@ class Departments(APITestCase):
         self.assertEqual(self.as_(self.owner).patch("/api/desks/call/", {"name": "Phone desk"}).data["label"], "Phone desk")
         self.assertEqual(self.as_(self.cal).get("/api/me/").data["role_name"], "Phone desk")
         self.assertEqual(self.as_(self.owner).patch("/api/desks/call/", {"name": "phone Desk"}).status_code, 200)
-        self.assertEqual(self.as_(self.owner).patch("/api/desks/it_manager/", {"name": "Chef"}).status_code, 400)
+
+    def test_the_managers_get_another_name_and_keep_their_rights(self):
+        self.assertEqual(self.as_(self.owner).patch("/api/desks/it_manager/", {"name": "Manager"}).data["label"], "Manager")
+        ina = User.objects.get(company=self.company, role="it_manager")
+        me = self.as_(ina).get("/api/me/").data
+        self.assertEqual((me["role_name"], me["manages"]), ("Manager", True))
+        self.assertEqual(self.as_(self.cal).patch("/api/desks/it_manager/", {"name": "Mine"}).status_code, 403)
 
     def test_removing_moves_people_tasks_and_invitations(self):
         waiting = Invitation.objects.create(company=self.company, name="New", email="n@example.com", role="call", fingerprint="f", sent_at=timezone.now(), expires_at=timezone.now())

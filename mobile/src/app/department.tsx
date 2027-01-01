@@ -35,9 +35,10 @@ function Form({ desk, others }: { desk?: Desk; others: Desk[] }) {
       <Field label="Name" value={name} onChangeText={setName} maxLength={40} placeholder="Accounts" error={e('name')} />
       <Field label="What it does (optional)" value={about} onChangeText={setAbout} maxLength={120} placeholder="Bills, payments and salaries." error={e('about')} />
       {!desk && <Txt size={13.5} tone="soft">Its people get the usual staff rights. Choose it as their role when you invite them.</Txt>}
+      {desk?.fixed && <Txt size={13.5} tone="soft">Its people are managers: they see the overview and invite staff. So you can rename it, but not remove it.</Txt>}
       {save.isError && !e('name') && !e('about') && <Wrong>{problem(save.error)}</Wrong>}
       <Button kind="main" title={desk ? 'Save' : 'Add department'} busy={save.isPending} disabled={name.trim().length < 2} onPress={() => save.mutate()} />
-      {desk && others.length > 0 && !removing && <Button kind="quiet" icon="delete-outline" title="Remove this department" onPress={() => setRemoving(true)} />}
+      {desk && !desk.fixed && others.length > 0 && !removing && <Button kind="quiet" icon="delete-outline" title="Remove this department" onPress={() => setRemoving(true)} />}
       {desk && removing && (
         <Section title={`Remove ${desk.label}`}>
           <Txt>Its people, all of its tasks and open invitations go to another department. This cannot be undone.</Txt>

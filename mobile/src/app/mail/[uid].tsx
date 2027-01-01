@@ -45,6 +45,7 @@ export default function Read() {
     router.push('/task/form');
   }
   const answer = (all: '' | '1') => router.push({ pathname: '/mail/write', params: { uid: String(uid), folder, all } });
+  const pass = () => router.push({ pathname: '/mail/write', params: { uid: String(uid), folder, forward: '1' } });
   return (
     <View style={{ flex: 1, backgroundColor: c.card }}>
       <Stack.Screen options={{ headerRight: () => (
@@ -78,7 +79,8 @@ export default function Read() {
       <View style={{ flexDirection: 'row', gap: 8, padding: 12, paddingBottom: edge.bottom + 12, borderTopWidth: 1, borderColor: c.line }}>
         <Button small kind="main" icon="reply" title="Reply" style={{ flex: 1 }} onPress={() => answer('')} />
         {m.to.length + m.cc.length > 1 && <Button small icon="reply-all" title="All" onPress={() => answer('1')} />}
-        <Button small icon="playlist-plus" title="Make a task" busy={busy} style={{ flex: 1 }} onPress={() => void task()} />
+        <IconButton icon="share-outline" label="Forward" onPress={pass} />
+        <Button small icon="playlist-plus" title="Task" busy={busy} style={{ flex: 1 }} onPress={() => void task()} />
       </View>
     </View>
   );

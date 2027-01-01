@@ -159,6 +159,73 @@ class Mail(APITestCase):
         self.assertEqual((m["From"], m["In-Reply-To"], m["Bcc"]), ("Resa <resa@office.example>", "<one@airline.example>", None))
         self.assertEqual(self.as_(self.resa).post("/api/mail/send/", {"to": ["nobody"], "text": "x"}, format="json").status_code, 400)
 
+    def test_files_blind_copies_and_passing_on(self):
+        self.connect()
+        with patch("inbox.box.SmtpSecure") as smtp:
+            server = smtp.return_value.__enter__.return_value
+            server.send_message.return_value = {}
+            body = {"to": ["a@guest.example"], "bcc": ["boss@office.example"], "text": "See this", "folder": "inbox", "uid": 2, "forward": True, "files": [{"name": "../फाइल.txt", "data": base64.b64encode(b"hello").decode()}]}
+            r = self.as_(self.resa).post("/api/mail/send/", body, format="json")
+        self.assertEqual((r.status_code, r.data), (200, {"refused": [], "sender": ""}))
+        m = server.send_message.call_args[0][0]
+        self.assertEqual([(f.get_filename(), f.get_payload(decode=True)) for f in m.iter_attachments()], [(".._फाइल.txt", b"hello"), ("ticket.pdf", b"%PDF-1")])
+        self.assertEqual((m["Bcc"], m["In-Reply-To"]), ("boss@office.example", None))
+        mega = "A" * (4 * 1024 * 1024)  # three megabytes as a file
+        with patch("inbox.box.SmtpSecure") as smtp:
+            smtp.return_value.__enter__.return_value.send_message.return_value = {}
+            for data, status in ((mega * 3, 200), ("%%", 400), (mega * 3 + mega[: 2 * 1024 * 1024], 400), (mega * 4, 400)):
+                r = self.as_(self.resa).post("/api/mail/send/", {"to": ["a@guest.example"], "text": "x", "files": [{"name": "a", "data": data}]}, format="json")
+                self.assertEqual(r.status_code, status, len(data))
+                self.assertTrue(status == 200 or "files" in r.data)
+        self.assertEqual(APIClient().post("/api/mail/send/", {"to": ["a@guest.example"], "text": "x"}, format="json").status_code, 401)
+
+    def relay(self, answers, **body):
+        """Send where the ports for mail are closed. Gives the answer and what Brevo was asked."""
+        asked = []
+
+        def brevo(path, body=None, timeout=0):
+            asked.append((path, body))
+            answer = answers["domain" if "domains" in path else "send"]
+            if isinstance(answer, int):
+                raise HTTPError("https://api.brevo.example", answer, "", {}, io.BytesIO(b"{}"))
+            return answer
+
+        with patch("inbox.box.SmtpSecure", side_effect=TimeoutError), patch("inbox.box.Smtp", side_effect=TimeoutError) as self.smtp, patch("inbox.relay.call", brevo), patch("inbox.box.fetch", return_value=(b"", letter(file=b"%PDF-1"))):
+            r = self.as_(self.resa).post("/api/mail/send/", {"to": ["a@guest.example"], "cc": ["b@guest.example"], "subject": "Fare", "text": "Hello", **body}, format="json")
+        return r, asked
+
+    @override_settings(BREVO_API_KEY="k", DEFAULT_FROM_EMAIL="System <system@host.example>")
+    def test_closed_ports_send_over_the_web(self):
+        self.connect()
+        self.server.append = lambda *a: self.copies.append(a) or ("OK", [b""])
+        self.copies = []
+        r, asked = self.relay({"domain": {"authenticated": True}, "send": {}}, folder="inbox", uid=1, files=[{"name": "a.txt", "data": "aGk="}])
+        self.assertEqual((r.status_code, r.data), (200, {"refused": [], "sender": "system@host.example"}))
+        sent = asked[-1][1]
+        self.assertEqual((sent["sender"]["email"], sent["replyTo"]["email"], sent["to"], sent["cc"]), ("system@host.example", "resa@office.example", [{"email": "a@guest.example"}], [{"email": "b@guest.example"}]))
+        self.assertEqual((sent["attachment"], sent["textContent"].strip(), sent["headers"]["In-Reply-To"]), ([{"name": "a.txt", "content": "aGk="}], "Hello", "<one@airline.example>"))
+        self.assertEqual(len(self.copies), 1)
+        # The closed port is remembered, and a confirmed address of an authenticated domain is the sender.
+        User.objects.filter(pk=self.resa.pk).update(email_verified=True)
+        self.resa.refresh_from_db()
+        r, asked = self.relay({"domain": {"authenticated": True}, "send": {}})
+        self.assertEqual((r.data["sender"], asked[-1][1]["sender"], self.smtp.call_count), ("", {"name": "Resa", "email": "resa@office.example"}, 0))
+
+    @override_settings(BREVO_API_KEY="k", RELAY_PER_DAY=1)
+    def test_over_the_web_has_limits_and_clear_words(self):
+        self.connect()
+        with self.assertLogs("inbox.relay", "ERROR"):
+            self.assertEqual(self.relay({"domain": 404, "send": 400})[0].status_code, 400)
+        r, asked = self.relay({"domain": 404, "send": {}})
+        self.assertEqual((r.status_code, r.data["code"], asked), (429, "limit", []))
+
+    @override_settings(BREVO_API_KEY="")
+    def test_closed_ports_without_another_way(self):
+        self.connect()
+        r, asked = self.relay({})
+        self.assertEqual((r.status_code, asked), (502, []))
+        self.assertIn("blocks", r.data["detail"])
+
     def test_new_mail_is_told_once_and_only_to_its_reader(self):
         self.connect()
         tasks.look()

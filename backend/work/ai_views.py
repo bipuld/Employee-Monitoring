@@ -60,6 +60,10 @@ class AiReplyView(Helper):
             return serializers.CharField(max_length=most, allow_blank=True).run_validation(request.data.get(name, ""))
 
         text, subject, sender, wish = field("text", 200_000), field("subject", 500), field("sender", 300), field("wish", 500)
+        if not text.strip():
+            if not wish.strip():
+                raise serializers.ValidationError({"wish": ["Write what the email should say."]})
+            return self.reply(lambda: ai.letter(request.user, wish))
         return self.reply(lambda: {"text": ai.reply(request.user, subject, sender, text, wish)})
 
 

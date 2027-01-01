@@ -1,7 +1,8 @@
 """Departments of a company.
 
 A department is stored on people, invitations and tasks by its key. Every company starts with the six
-standard ones and the owner changes the list. The IT manager department also carries rights, so it stays.
+standard ones and the owner changes the list. The IT manager department also carries
+rights, so it can get another name but is never removed.
 """
 import secrets
 
@@ -95,8 +96,6 @@ def add(company, data):
 def edit(company, key, data):
     Company.objects.select_for_update().get(pk=company.pk)
     row = Department.objects.get(company=company, key=key)
-    if row.fixed:
-        raise serializers.ValidationError({"detail": "This department has special rights and stays as it is."})
     check = DepartmentSerializer(row, data=data, partial=True, context={"company": company})
     check.is_valid(raise_exception=True)
     row = check.save()
@@ -114,7 +113,7 @@ def remove(company, key, move_to):
     Company.objects.select_for_update().get(pk=company.pk)
     row = Department.objects.get(company=company, key=key)
     if row.fixed:
-        raise serializers.ValidationError({"detail": "This department has special rights and stays as it is."})
+        raise serializers.ValidationError({"detail": "The people of this department are managers, so it cannot be removed. You can give it another name."})
     # Never to the IT managers: everyone who is moved there would get their rights.
     others = [d for d in Department.objects.filter(company=company).exclude(pk=row.pk) if not d.fixed]
     if not others:

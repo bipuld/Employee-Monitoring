@@ -159,7 +159,7 @@ export function Invite({ onClose }: { onClose: () => void }) {
         <TextField label="Name" name="name" required autoFocus maxLength={100} error={e('name')} />
         <TextField label="Email" name="email" type="email" required error={e('email')} />
         <TextField label="Phone number, if you know it" name="phone" type="tel" error={e('phone')} />
-        <Field label="Role" error={e('role')} hint="The role is their department. IT managers also see the overview and can invite. The owner adds departments under Departments.">
+        <Field label="Role" error={e('role')} hint={`The role is their department. ${roles.find((r) => r.value === 'it_manager')?.label ?? 'The manager department'} also sees the overview and can invite. The owner changes departments under Departments.`}>
           {(id) => <select id={id} name="role" className="input" required defaultValue={(roles.find((r) => !r.fixed) ?? roles[0])?.value} key={roles.length}>{roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select>}
         </Field>
         <Field label="Language of the email">{(id) => <select id={id} name="language" className="input" defaultValue="en"><option value="en">English</option><option value="ne">नेपाली</option></select>}</Field>

@@ -130,6 +130,7 @@ class Department(models.Model):
 
     @property
     def fixed(self):
+        """Its people are managers, so it is never removed. The name is free."""
         return self.key == Role.IT_MANAGER
 
 

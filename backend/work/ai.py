@@ -57,6 +57,11 @@ class Reply(BaseModel):
     text: str
 
 
+class Letter(BaseModel):
+    subject: str
+    text: str
+
+
 class Answer(BaseModel):
     text: str
     tasks: list[int]
@@ -188,6 +193,15 @@ def reply(user, subject, sender, text, wish):
         "write it as a gap in square brackets, like [price]. Same language as the email. No subject line. End with the name of the person."
     ), {"me": user.name, "company": user.company.name, "from": sender, "subject": subject, "email": text[:8000], "wish": wish})
     return r.text.strip()
+
+
+def letter(user, wish):
+    """Draft a new email from a few words. The user edits and sends it."""
+    n = ask(Letter, (
+        "Write a polite, clear email for the person in `me` that says what is in `wish`. Write in the language that `wish` asks for, otherwise in English. "
+        "Where a fact is missing, such as a name, a price or a date, write it as a gap in square brackets, like [date]. End with the name of the person and the company. `subject`: short."
+    ), {"me": user.name, "company": user.company.name, "wish": wish})
+    return {"subject": " ".join(n.subject.split())[:200], "text": n.text.strip()}
 
 
 def day(company, numbers, tasks):

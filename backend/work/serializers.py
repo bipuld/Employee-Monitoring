@@ -91,7 +91,7 @@ class TaskSerializer(serializers.ModelSerializer):
         me, task = self.context["request"].user, self.instance
         if data.get("people") or data.get("everyone"):
             if not me.manages:
-                raise serializers.ValidationError({"people": ["Only the owner and the IT manager give a task to a group."]})
+                raise serializers.ValidationError({"people": ["Only the owner and the managers give a task to a group."]})
             if task and not task.group:
                 raise serializers.ValidationError({"people": ["Make a new task for a group."]})
             if data.get("assignee") or data.get("desk") or data.get("private"):

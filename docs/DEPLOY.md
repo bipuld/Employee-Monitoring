@@ -34,7 +34,7 @@ Render has no free plan for a separate worker. On a paid plan, add a worker with
 What the free plan of Render means:
 
 - It sleeps after 15 minutes without visitors, and the next visit takes about a minute. While it sleeps, the server sends no reminders and reads no mailboxes. Alarms already saved on a phone still ring.
-- It blocks the ports of Gmail, so invitations go through Brevo. Staff who connected their mailbox with a password, webmail included, can read it in the app but not send from it. With **Continue with Google** (below) they can do both.
+- It blocks the ports of Gmail, so invitations go through Brevo. Emails that staff write in a mailbox connected with a password go through Brevo too, see [Mailboxes](#mailboxes). With **Continue with Google** (below) they go through Google.
 - It has no shell.
 
 To leave it, write `plan: 0.5c-512mb` in `render.yaml`. For full speed in the background also remove `DATABASE_RESTS`.
@@ -83,6 +83,8 @@ Each owner can switch the assistant off for their company, under **Settings > AI
 ## Mailboxes
 
 Staff write their email address and its password, and the server finds the mail server (`backend/inbox/servers.py`). It works with the webmail of a web host (cPanel and others), Zoho, Yahoo, iCloud and Gmail. Yahoo, iCloud and Gmail want an app password instead of the usual one. Microsoft (Outlook, Hotmail, Microsoft 365) no longer takes passwords from other programs, so it does not work.
+
+**Sending where the mail ports are blocked.** With `BREVO_API_KEY` set, the server sends these emails through Brevo. They show the person's name, come from `EMAIL_FROM`, and answers go to the person's own mailbox. To send from the own address instead, authenticate the company's domain at Brevo (Senders, domains, IPs, then Domains) by adding the DNS records it shows. The person's address in the system must be the same as the mailbox. One company can send `RELAY_PER_DAY` emails a day this way, 80 by default, because the free plan of Brevo has 300 a day for everything.
 
 A domain can have webmail and still receive its new mail somewhere else, for example at Google. Then the webmail opens but stays without new emails, and the app says so. The MX record of the domain decides.
 

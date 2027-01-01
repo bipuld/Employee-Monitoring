@@ -686,3 +686,18 @@ details.plain > summary { display: none; }
   .ask-ideas { grid-template-columns: minmax(0, 1fr); }
   .ask-box { bottom: 4px; }
 }
+
+/* Writing an email */
+.receivers { position: relative; }
+.receivers-in { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; height: auto; min-height: 44px; padding: 6px 12px; cursor: text; }
+.receivers-in:focus-within { outline: 3px solid var(--sun-lit); outline-offset: 1px; }
+.receivers-in input { flex: 1; min-width: 150px; border: 0; outline: 0; background: none; min-height: 30px; }
+.chip button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
+.chip button:hover { background: var(--well); }
+.chip-bad { border-color: var(--bad); color: var(--bad); }
+.receivers-list { position: absolute; top: 100%; left: 0; right: 0; z-index: 6; margin-top: 4px; padding: 6px; border-radius: 16px; background: var(--card); box-shadow: var(--deep); border: 1px solid var(--line); }
+.receivers-list button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 11px; text-align: left; overflow: hidden; }
+.receivers-list button.on, .receivers-list button:hover { background: var(--lift); }
+.receivers-list small { color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.mail-over { outline: 3px dashed var(--sun-lit); outline-offset: 10px; border-radius: 12px; }
+.mail-foot-do { flex-wrap: wrap; } .mail-foot-do > span { flex: 1; }

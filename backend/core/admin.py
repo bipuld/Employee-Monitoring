@@ -207,9 +207,6 @@ class DepartmentAdmin(ModelAdmin):
         company = first_company(request)
         return {"company": company and company.pk, **super().get_changeform_initial_data(request)}
 
-    def has_change_permission(self, request, obj=None):
-        return super().has_change_permission(request, obj) and not (obj and obj.fixed)
-
     def has_delete_permission(self, request, obj=None):
         """Only an empty one. The portal can move its people and tasks to another department first."""
         from work.models import Task

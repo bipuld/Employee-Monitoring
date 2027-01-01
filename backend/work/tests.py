@@ -566,6 +566,14 @@ class Assistant(Base):
             self.assertEqual(self.as_(self.call).post("/api/ai/write/", {"text": "i coming", "way": "correct"}, format="json").data, {"text": "I am coming."})
         self.assertEqual(self.as_(self.call).post("/api/ai/write/", {"text": "x", "way": "rude"}, format="json").status_code, 400)
 
+    def test_a_new_email_from_a_few_words(self):
+        from .ai import Letter
+
+        with self.answered(Letter, subject="Visa\npapers", text=" Dear guest "):
+            r = self.as_(self.call).post("/api/ai/reply/", {"text": "", "wish": "ask for the visa papers"}, format="json")
+        self.assertEqual(r.data, {"subject": "Visa papers", "text": "Dear guest"})
+        self.assertEqual(self.as_(self.call).post("/api/ai/reply/", {"text": ""}, format="json").status_code, 400)
+
     def test_the_owner_can_switch_it_off(self):
         with self.settings(AI_KEY="k"):
             self.assertTrue(self.as_(self.call).get("/api/ai/").data["on"])
@@ -616,7 +624,7 @@ class AssistantService(SimpleTestCase):
     def test_every_answer_format_is_strict(self):
         from . import ai
 
-        for shape in (ai.Draft, ai.Steps, ai.Reply, ai.Answer, ai.Brief, ai.Summary):
+        for shape in (ai.Draft, ai.Steps, ai.Reply, ai.Letter, ai.Answer, ai.Brief, ai.Summary):
             schema = shape.model_json_schema()
             self.assertEqual((schema["additionalProperties"], set(schema["required"])), (False, set(schema["properties"])))
 

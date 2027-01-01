@@ -86,9 +86,10 @@ function Edit({ desk, onClose }: { desk?: Department; onClose: () => void }) {
         <TextField label="Name" name="name" required autoFocus minLength={2} maxLength={40} defaultValue={desk?.label} placeholder="Accounts" error={e('name')} />
         <TextField label="What it does (optional)" name="about" maxLength={120} defaultValue={desk?.about} placeholder="Bills, payments and salaries." error={e('about')} />
         {!desk && <p className="field-hint">Its people get the usual staff rights. Add them under Team, by inviting someone or by changing their role.</p>}
+        {desk?.fixed && <p className="field-hint">Its people are managers: they see the overview and invite staff. So you can rename it, but not remove it.</p>}
         {save.isError && !e('name') && !e('about') && <p className="field-error" role="alert">{problem(save.error)}</p>}
         <footer>
-          {desk && others.length > 0 && <Button kind="quiet" icon={Trash2} onClick={() => setRemoving(true)}>Remove</Button>}
+          {desk && !desk.fixed && others.length > 0 && <Button kind="quiet" icon={Trash2} onClick={() => setRemoving(true)}>Remove</Button>}
           <Button kind="main" type="submit" busy={save.isPending}>{desk ? 'Save' : 'Add department'}</Button>
         </footer>
       </form>
@@ -115,7 +116,7 @@ function Desk({ desk }: { desk: Department }) {
           <p className="lead">{desk.about}</p>
         </div>
         <div className="faces">{people.slice(0, 6).map((p) => <span key={p.id} title={p.name}><Who id={p.id} size={30} dot /></span>)}</div>
-        {user.role === 'owner' && !desk.fixed && <Button icon={PenLine} onClick={() => setEditing(true)}>Change</Button>}
+        {user.role === 'owner' && <Button icon={PenLine} onClick={() => setEditing(true)}>Change</Button>}
         <Button kind="main" icon={Plus} onClick={() => newTask({ desk: value })}>Send a task here</Button>
       </header>
       {!data ? <Loading /> : !data.length ? (

@@ -1,6 +1,7 @@
 """Mail client for company mailboxes (IMAP and SMTP). Emails are not stored."""
 import base64
 import imaplib
+import mimetypes
 import re
 import smtplib
 import socket
@@ -18,10 +19,12 @@ from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
+from django.core.cache import cache
 
 from . import servers
 
 PAGE, TIMEOUT, BIGGEST = 30, 20, 30 * 1024 * 1024
+MOST_FILES = 10 * 1024 * 1024  # of one email that is sent
 KEEP = 240  # seconds that a connection waits for the next request
 
 
@@ -408,16 +411,25 @@ def throw_away(account, uid, kind="inbox"):
 # --- Sending ---
 
 
+class PortClosed(MailProblem):
+    """The mail server cannot be reached for sending from here."""
+
+
 def post_office(host):
     """Port 465, or 587 where the other one is closed."""
+    closed = f"smtp-closed:{host}"
+    nowhere = PortClosed("unreachable", "The email was not sent: this server cannot reach the sending port of your mail server. The free plan of Render blocks it.")
+    if cache.get(closed):
+        raise nowhere
     safe = ssl.create_default_context()
     try:
-        return SmtpSecure(host, 465, context=safe, timeout=10)
+        return SmtpSecure(host, 465, context=safe, timeout=7)
     except (OSError, smtplib.SMTPException):
         try:
-            server = Smtp(host, 587, timeout=10)
+            server = Smtp(host, 587, timeout=7)
         except OSError as e:
-            raise MailProblem("unreachable", "The email was not sent: this server cannot reach the sending port of your mail server. The free plan of Render blocks it.") from e
+            cache.set(closed, True, 1800)  # the next emails do not wait for it
+            raise nowhere from e
         try:
             server.starttls(context=safe)  # never a password without encryption
         except Exception:
@@ -426,45 +438,66 @@ def post_office(host):
         return server
 
 
-def send(account, to, cc, subject, text, reply=None):
+def send(account, to, cc, subject, text, about=None, bcc=(), files=(), forward=False):
+    """Send from the mailbox. Returns the refused addresses and the sender that people see.
+
+    `about` is the email that is answered, or whose files are passed on with `forward`. `files` are (name, bytes).
+    """
     person = account.user
     message = EmailMessage(policy=policy.SMTP)
     message["From"] = formataddr((person.name, account.address))
     message["To"] = ", ".join(to)
     if cc:
         message["Cc"] = ", ".join(cc)
+    if bcc:
+        message["Bcc"] = ", ".join(bcc)  # taken out on the way, and kept in the own copy
     message["Subject"], message["Date"] = subject, formatdate(localtime=True)
     message["Message-ID"] = make_msgid(domain=account.address.rpartition("@")[2])
-    message.set_content(text)
-    if reply:
+    files = list(files)
+    if about:
         with line_of(account) as conn:
-            enter(conn, reply["folder"])
-            old = message_from_bytes(fetch(conn, reply["uid"])[1], policy=policy.default)
-        if old["Message-ID"]:
+            enter(conn, about["folder"])
+            old = message_from_bytes(fetch(conn, about["uid"])[1], policy=policy.default)
+        if forward:
+            files += [(part.get_filename() or "file", content(part)) for part in files_of(old)]
+            if sum(len(data) for _, data in files) > MOST_FILES:
+                raise MailProblem("big", "The files are larger than 10 MB together.")
+        elif old["Message-ID"]:
             message["In-Reply-To"] = text_of(old["Message-ID"])
             message["References"] = text_of(f"{old['References'] or ''} {old['Message-ID']}")
+    message.set_content(text)
+    for name, data in files:
+        kind = (mimetypes.guess_type(name)[0] or "application/octet-stream").split("/")
+        message.add_attachment(data, maintype=kind[0], subtype=kind[1], filename=name)
     if account.kind == "google":
         from . import google
 
         google.send(account, message)
-        return []
+        return [], account.address
+    refused, sender, relayed = {}, account.address, False
     try:
         with post_office(account.smtp_host) as server:
             server.login(account.address, unseal(account.secret))
             refused = server.send_message(message)
+    except PortClosed:
+        from . import relay
+
+        if not relay.ready():
+            raise
+        sender, relayed = relay.send(account, message), True
     except smtplib.SMTPAuthenticationError as e:
         raise MailProblem("reconnect", "The mail server no longer accepts the password. Connect your mailbox again.") from e
     except smtplib.SMTPRecipientsRefused as e:
         raise MailProblem("recipient", "The mail server does not accept this recipient.") from e
     except (smtplib.SMTPException, OSError) as e:
         raise MailProblem("unreachable", "The email was not sent. Try again in a minute.") from e
-    if not account.smtp_host.endswith(servers.KEEPS_SENT):
+    if relayed or not account.smtp_host.endswith(servers.KEEPS_SENT):
         try:
             with line_of(account) as conn:
                 conn.append(quoted(folder(conn, "sent")), "(\\Seen)", None, message.as_bytes())
-        except MailProblem:
+        except (MailProblem, imaplib.IMAP4.error, OSError):
             pass  # it was sent, only the copy is missing
-    return sorted(refused)
+    return sorted(refused), sender
 
 
 # --- New email ---
