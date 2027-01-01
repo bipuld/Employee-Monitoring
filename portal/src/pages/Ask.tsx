@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { ArrowUp, ListTodo, LoaderCircle, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { Speak } from '../components/Speak'
 import { Button, Empty, Loading } from '../components/ui'
 import { useOpenTask } from '../components/Task'
 import { problem, useSession } from '../lib/api'
@@ -45,6 +46,7 @@ export function Ask() {
       </div>
       <form className="ask-box" onSubmit={(e) => { e.preventDefault(); send(text) }}>
         <input aria-label="Your question" placeholder="Ask about tasks, people or what is due" value={text} maxLength={500} autoFocus onChange={(e) => setText(e.target.value)} />
+        <Speak names label="Say your question" disabled={go.isPending} done={(said) => send(said.slice(0, 500))} />
         <button type="submit" className="write-send" aria-label="Ask" disabled={!text.trim() || go.isPending}><ArrowUp size={19} /></button>
       </form>
       <small className="ask-note">It can be wrong. Open the task before you act on it.</small>

@@ -4,6 +4,7 @@ import { ActivityIndicator, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Lift } from '@/components/Lift';
+import { Speak } from '@/components/Speak';
 import { openTask } from '@/components/Task';
 import { Button, Card, Chip, Empty, IconButton, Txt, Wrong } from '@/components/ui';
 import { problem, useSession } from '@/lib/api';
@@ -51,6 +52,7 @@ export default function Ask() {
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 10, paddingBottom: (lifted ? 0 : edge.bottom) + 10, borderTopWidth: 1, borderColor: c.line, backgroundColor: c.card }}>
         <TextInput accessibilityLabel="Your question" placeholder="Ask about your work" placeholderTextColor={c.soft} value={text} onChangeText={setText} maxLength={500} returnKeyType="send" onSubmitEditing={() => send(text)}
           style={{ flex: 1, minWidth: 0, minHeight: 44, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, backgroundColor: c.lift, color: c.ink, fontFamily: 'Onest400', fontSize: 16, outlineWidth: 0 }} />
+        <Speak names label="Say your question" done={(said) => send(said.slice(0, 500))} />
         <IconButton icon="arrow-up" label="Ask" color={c.onSun} back={c.sun} onPress={() => send(text)} />
       </View>
     </>}</Lift>
