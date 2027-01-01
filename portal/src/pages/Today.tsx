@@ -1,11 +1,11 @@
-import { ArrowUp, BellRing, SunMedium } from 'lucide-react'
+import { ArrowUp, SunMedium } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { Hero } from '../components/Hero'
 import { TaskRow, finished, hourOf, isLate } from '../components/Task'
-import { Button, Empty, Loading, Trouble } from '../components/ui'
+import { AskPermit, isIphone } from '../components/Iphone'
+import { Empty, Loading, Trouble } from '../components/ui'
 import { me } from '../lib/api'
-import { askPush, permit } from '../lib/push'
 import { useAddTask, useSummary, useTasks } from '../lib/queries'
 import { anyTime, clock, daysFromToday, dueText, readWhen } from '../lib/time'
 import type { Task } from '../lib/types'
@@ -71,7 +71,7 @@ export function Today() {
           </div>
         )}
       </header>
-      <AskPermit />
+      {!isIphone && <AskPermit />}
       <QuickAdd />
       {error && !data ? <Trouble retry={() => void refetch()} /> : !data ? <Loading /> : (
         <>
@@ -110,17 +110,3 @@ export const List = ({ title, tasks, bad }: { title: string; tasks: Task[]; bad?
     {tasks.map((t) => <TaskRow key={t.id} task={t} />)}
   </section>
 )
-
-function AskPermit() {
-  const [state, setState] = useState(permit)
-  const [later, setLater] = useState(() => localStorage.getItem('sms-permit') === 'later')
-  if (state !== 'ask' || later) return null
-  return (
-    <div className="banner banner-ask">
-      <BellRing size={18} />
-      <span>Let the browser show alarms and messages when this tab is in the background.</span>
-      <Button small kind="main" onClick={() => void askPush().then(setState)}>Allow</Button>
-      <Button small kind="quiet" onClick={() => { localStorage.setItem('sms-permit', 'later'); setLater(true) }}>Not now</Button>
-    </div>
-  )
-}

@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 
 import { Scene } from '../components/Hero'
+import { IphoneSteps, canInstall, isIphone } from '../components/Iphone'
 import { Button, Field, Loading, Logo, TextField } from '../components/ui'
 import { ApiError, account, api, clearSession, problem, startSession, useSession } from '../lib/api'
 import countries from '../lib/countries.json'
@@ -190,22 +191,38 @@ export function Join() {
   )
 }
 
+/** Opened from the iPhone button in the invitation, signed in or not. */
+export function Iphone() {
+  return (
+    <Door title="Get it on your iPhone" lead="First accept your invitation and choose a password. Then put the system on your home screen, it works like an app.">
+      <div className="form"><IphoneSteps /><Link to="/" className="btn">{isIphone ? 'Go on in the browser' : 'Open the system'}</Link></div>
+    </Door>
+  )
+}
+
 /** App download page, shown after joining and linked from the settings. */
 export function Welcome() {
   const user = useSession((s) => s.user)!
   const navigate = useNavigate()
   const { data, isPending } = useQuery({ queryKey: ['app'], retry: false, queryFn: () => api<{ url: string }>('/api/app/') })
+  if (canInstall)
+    return (
+      <Door title={`Welcome to ${user.company_name}`} lead="Your account is ready. Now put it on your iPhone.">
+        <div className="form"><IphoneSteps /><Button onClick={() => void navigate('/', { replace: true })}>Go on in the browser</Button></div>
+      </Door>
+    )
   if (isPending) return <Door title={`Welcome to ${user.company_name}`}><Loading /></Door>
   if (!data?.url) return <Navigate to="/" replace />
   return (
-    <Door title={`Welcome to ${user.company_name}`} lead="Your account is ready. Now get the app on your Android phone.">
+    <Door title={`Welcome to ${user.company_name}`} lead="Your account is ready. Now get the app on your phone.">
       <div className="form">
         <ol className="steps">
-          <li>Open this page or your invitation email on the phone.</li>
+          <li>Open your invitation email on your Android phone.</li>
           <li>Download the app, open the file and press Install.</li>
           <li>Sign in with {user.signs_in_with} and your password.</li>
         </ol>
         <a className="btn btn-main" href={data.url}>Download the Android app</a>
+        <details><summary>I have an iPhone</summary><IphoneSteps /></details>
         <Button onClick={() => void navigate('/', { replace: true })}>Go on in the browser</Button>
       </div>
     </Door>

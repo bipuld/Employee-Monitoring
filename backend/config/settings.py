@@ -254,6 +254,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 WEB_APP = Path(os.environ.get("WEB_APP", BASE_DIR.parent / "portal" / "dist"))
 if WEB_APP.is_dir():
     WHITENOISE_ROOT = WEB_APP
+    WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Push goes out through Expo's push service. Off by default so tests and local
@@ -278,6 +279,8 @@ SPARROW_SMS_TOKEN = os.environ.get("SPARROW_SMS_TOKEN", "")
 PUBLIC_URL = (os.environ.get("PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL", "")).rstrip("/")
 # Download URL of the Android app, included in invitation emails. Leave empty to omit it.
 APP_DOWNLOAD_URL = os.environ.get("APP_DOWNLOAD_URL", "").strip()
+# Address of the iPhone app at Apple (TestFlight or App Store). Without it, invitations show how to put the website on the home screen.
+IPHONE_APP_URL = os.environ.get("IPHONE_APP_URL", "").strip()
 # Email, see core/mail.py. Gmail requires an app password.
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))

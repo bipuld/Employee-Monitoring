@@ -163,13 +163,16 @@ class Invites(APITestCase):
         self.assertEqual(self.join(token, phone="9822222222").status_code, 400)  # once only
         self.assertNotIn(token, Invitation.objects.get().fingerprint)
 
-    @override_settings(**MAIL, APP_DOWNLOAD_URL="https://files.example.com/app.apk")
-    def test_the_invitation_says_where_the_app_is(self):
-        with self.captureOnCommitCallbacks(execute=True):
-            self.invite(self.owner)
-        mail = outbox.outbox[0]
-        self.assertIn("https://files.example.com/app.apk", mail.body)
-        self.assertIn('href="https://files.example.com/app.apk"', mail.alternatives[0][0])
+    @override_settings(**MAIL, APP_DOWNLOAD_URL="https://files.example.com/app.apk", PUBLIC_URL="https://staff.example.com")
+    def test_the_invitation_has_a_part_for_android_and_one_for_iphone(self):
+        for store, language, where in (("", "en", "https://staff.example.com/iphone"), ("https://testflight.apple.com/join/x", "ne", "https://testflight.apple.com/join/x")):
+            outbox.outbox.clear()
+            with override_settings(IPHONE_APP_URL=store), self.captureOnCommitCallbacks(execute=True):
+                self.invite(self.owner, email=f"{language}@example.com", language=language)
+            mail = outbox.outbox[0]
+            for link in ("https://files.example.com/app.apk", where):
+                self.assertIn(link, mail.body)
+                self.assertIn(f'href="{link}"', mail.alternatives[0][0])
 
     @override_settings(**MAIL)
     def test_by_email(self):

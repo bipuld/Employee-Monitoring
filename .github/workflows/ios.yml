@@ -1,0 +1,70 @@
+name: iPhone app
+# Started by hand (Actions > iPhone app > Run workflow), or by a push to the branch "ios".
+# With the four Apple secrets it goes to TestFlight, see docs/DEPLOY.md. Without them it only checks that the app builds.
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+concurrency:
+  group: ios
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults: { run: { working-directory: mobile, shell: bash } }
+    env:
+      CI: "1"
+      NODE_ENV: production
+      VERSION_CODE: ${{ github.run_number }}
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      EXPO_PUBLIC_API_URL: ${{ vars.API_URL || 'https://staff-management-system-rpiw.onrender.com' }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.APP_STORE_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APP_STORE_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Is that our server?
+        run: |
+          # People type their passwords into this app, so it must never be tied to a stranger's address.
+          for i in $(seq 12); do curl -sL --max-time 60 "${EXPO_PUBLIC_API_URL%/}/healthz" | grep -q '"app": "sms"' && exit 0; sleep 10; done
+          echo "::error title=Wrong address::Staff Management System does not answer at $EXPO_PUBLIC_API_URL"
+          exit 1
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci --include=dev --no-fund --no-audit
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: mobile/ios
+      - name: Build
+        env:
+          KEY: ${{ secrets.APP_STORE_KEY }}
+        run: |
+          cd ios
+          SPACE=$(ls -d *.xcworkspace)
+          SCHEME="${SPACE%.xcworkspace}"
+          LOG="$RUNNER_TEMP/build.log"
+          why() { # the reason on the page of the run, without searching the whole log
+            grep -nE "error:|fatal|ARCHIVE FAILED|BUILD FAILED|EXPORT FAILED" "$LOG" | sort -u | head -c 3500 | perl -0pe 's/%/%25/g; s/\n/%0A/g; s/^/::error title=iPhone build::/'
+            exit 1
+          }
+          if [ -z "$KEY" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            xcodebuild -workspace "$SPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+              ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > "$LOG" 2>&1 || why
+            echo "::notice title=The app builds::It was not sent to TestFlight, because the Apple secrets are not set."
+            exit 0
+          fi
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.p8"
+          trap 'rm -f "$RUNNER_TEMP/key.p8"' EXIT
+          APPLE=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          xcodebuild -workspace "$SPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            "${APPLE[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic archive > "$LOG" 2>&1 || why
+          PLIST="$RUNNER_TEMP/export.plist"
+          for line in "method string app-store-connect" "destination string upload" "signingStyle string automatic" "teamID string $APPLE_TEAM_ID"; do
+            /usr/libexec/PlistBuddy -c "Add :$line" "$PLIST" > /dev/null
+          done
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$PLIST" -exportPath "$RUNNER_TEMP/out" "${APPLE[@]}" > "$LOG" 2>&1 || why
+          echo "::notice title=Sent to TestFlight::It appears in App Store Connect after Apple has processed it."

@@ -14,11 +14,13 @@ self.addEventListener('push', (e) => {
 
 async function show(news) {
   const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  if (open.some((c) => c.visibilityState === 'visible')) return // the page shows it by itself
+  // The page shows it by itself. Apple takes the permission away when a push shows nothing, so there it always shows.
+  const apple = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent)
+  if (!apple && open.some((c) => c.visibilityState === 'visible')) return
   const urgent = !!news.call || news.kind === 'task_alarm'
   await self.registration.showNotification(news.title || 'Staff Management System', {
     body: news.body || '',
-    icon: news.photo || '/icon.svg',
+    icon: news.photo || '/icon-192.png',
     image: news.image,
     tag: news.call ? `call-${news.call}` : news.task ? `task-${news.task}` : news.chat ? `chat-${news.chat}` : undefined,
     renotify: !!(news.call || news.task || news.chat),

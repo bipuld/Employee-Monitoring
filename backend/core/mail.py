@@ -40,10 +40,30 @@ TEXT = {
 }
 
 
-APP = {
-    "en": ("Then get the app", "First accept the invitation and choose your password. Then open this email on your Android phone, install the app and sign in with this email address. Your company is connected at once.", "Download the Android app"),
-    "ne": ("त्यसपछि एप राख्नुहोस्", "पहिले निमन्त्रणा स्वीकार गरेर पासवर्ड राख्नुहोस्। त्यसपछि यो इमेल एन्ड्रोइड फोनमा खोलेर एप राख्नुहोस् र यही इमेलले साइन इन गर्नुहोस्।", "एन्ड्रोइड एप डाउनलोड गर्नुहोस्"),
+# For the phone, below an invitation: a line above, then a card each for Android and iPhone (title, what to do, button).
+APPS = {
+    "en": {
+        "first": "First accept the invitation and choose your password. Then get the app on your phone and sign in with this email address.",
+        "android": ("Android phone", "Download the app, open the file and press Install.", "Download for Android"),
+        "iphone": ("iPhone", "Open the page in Safari, press Share and then Add to Home Screen. The page shows each step.", "Get it on iPhone"),
+        "store": ("iPhone", "Install the app from Apple and open it.", "Download for iPhone"),
+    },
+    "ne": {
+        "first": "पहिले निमन्त्रणा स्वीकार गरेर पासवर्ड राख्नुहोस्। त्यसपछि फोनमा एप राखेर यही इमेलले साइन इन गर्नुहोस्।",
+        "android": ("एन्ड्रोइड फोन", "एप डाउनलोड गरेर फाइल खोल्नुहोस् र Install थिच्नुहोस्।", "एन्ड्रोइडका लागि डाउनलोड"),
+        "iphone": ("आइफोन", "पेज सफारीमा खोलेर Share र त्यसपछि Add to Home Screen थिच्नुहोस्। पेजमा सबै चरण छन्।", "आइफोनमा राख्नुहोस्"),
+        "store": ("आइफोन", "एप्पलबाट एप राखेर खोल्नुहोस्।", "आइफोनका लागि डाउनलोड"),
+    },
 }
+
+
+def apps_for(language, link):
+    """The line above the cards, and [(title, what to do, button, address)]."""
+    words = APPS.get(language, APPS["en"])
+    site = settings.PUBLIC_URL or link.partition("/join")[0]
+    cards = [(*words["android"], settings.APP_DOWNLOAD_URL)] if settings.APP_DOWNLOAD_URL else []
+    cards.append((*words["store"], settings.IPHONE_APP_URL) if settings.IPHONE_APP_URL else (*words["iphone"], f"{site}/iphone"))
+    return words["first"], cards
 
 
 def works():
@@ -95,11 +115,14 @@ def page(language, subject, head, body, foot, code="", button="", link="", who=N
             f'<p style="margin:14px 0 0;{font};font-size:12px;line-height:1.5;color:#5c646c;word-break:break-all">{e(link)}</p></td></tr>'
         )
     if app:
-        title, how, press, where = app
-        act += (
-            f'<tr><td style="padding:24px 32px 0"><div style="background:#f2f3f5;border-radius:24px;padding:18px 20px;{font}"><div style="font-size:16px;font-weight:700;color:#14171a">{e(title)}</div>'
-            f'<div style="padding:4px 0 10px;font-size:14px;line-height:1.5;color:#5c646c">{e(how)}</div><a href="{e(where)}" style="font-size:15px;font-weight:700;color:#2f6bff">{e(press)}</a></div></td></tr>'
-        )
+        first, cards = app
+        act += f'<tr><td style="padding:26px 32px 0;{font};font-size:15px;line-height:1.55;color:#14171a">{e(first)}</td></tr>'
+        for title, how, press, where in cards:
+            act += (
+                f'<tr><td style="padding:12px 32px 0"><div style="background:#f2f3f5;border-radius:24px;padding:18px 20px;{font}"><div style="font-size:17px;font-weight:700;color:#14171a">{e(title)}</div>'
+                f'<div style="padding:4px 0 14px;font-size:14px;line-height:1.5;color:#5c646c">{e(how)}</div>'
+                f'<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#14171a" style="border-radius:22px"><a href="{e(where)}" style="display:block;padding:12px 22px;{font};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">{e(press)}</a></td></tr></table></div></td></tr>'
+            )
     return (
         f'<!doctype html><html lang="{e(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><title>{e(subject)}</title></head>'
         '<body style="margin:0;padding:0;background:#e9ebee"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e9ebee"><tr><td align="center" style="padding:28px 12px">'
@@ -142,8 +165,9 @@ def attempt(to, kind, language="en", link="", who=None, problems=None, **words):
     words = {k: " ".join(str(v).split())[:120] for k, v in words.items()}  # nobody can add lines to a header
     subject, head, body, button, foot = (part.format(**words) for part in text[kind])
     code = words.get("code", "")
-    app = (*APP.get(language, APP["en"]), settings.APP_DOWNLOAD_URL) if kind == "invite" and settings.APP_DOWNLOAD_URL else ()
-    plain = "\n\n".join(filter(None, [head, body, code, link, *app[:2], *app[3:], foot]))
+    app = apps_for(language, link) if kind == "invite" else ()
+    phones = [app[0], *(f"{title}: {how}\n{where}" for title, how, _, where in app[1])] if app else []
+    plain = "\n\n".join(filter(None, [head, body, code, link, *phones, foot]))
     html = page(language, subject, head, body, foot, code, button, link, who, app)
     try:
         if settings.BREVO_API_KEY:

@@ -13,6 +13,7 @@ import { dismiss, newTask, useLink, useToasts } from '../lib/store'
 import type { User } from '../lib/types'
 import { AlarmLayer } from './AlarmLayer'
 import { CallLayer } from './CallLayer'
+import { AskPermit, IphoneHint, isIphone } from './Iphone'
 import { NewTaskSheet } from './TaskForm'
 import { TaskPanel } from './TaskPanel'
 import { Button, Face, Logo } from './ui'
@@ -65,6 +66,8 @@ export function Shell() {
       </header>
       <main className={pathname.startsWith('/messages') || pathname === '/mail' ? 'main main-full' : 'main'}>
         {!connected && <Offline />}
+        <IphoneHint />
+        {isIphone && <AskPermit />}
         {group && !group.members.includes(user.id) && (
           <div className="banner">
             <span>The team is in a call, {group.members.length} inside.</span>

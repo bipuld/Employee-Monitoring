@@ -8,6 +8,7 @@ import { ApiError, account, api, clearSession, post, problem, setUser, startSess
 import { USUAL, readLogo } from '../lib/brand'
 import countries from '../lib/countries.json'
 import { again, cache, useAiState } from '../lib/queries'
+import { IphoneSteps, canInstall, isIphone } from '../components/Iphone'
 import { askPush, permit, stopPush } from '../lib/push'
 import { hush, loop, setQuiet, useSound } from '../lib/sound'
 import { setLook, toast, useLook, type Look } from '../lib/store'
@@ -111,9 +112,10 @@ function Sounds({ user, mute }: { user: User; mute: (groups: string[]) => void }
     <section className="box">
       <div className="line"><span><b>Alarm sound</b><small>Keep this tab open, so that alarms can ring here</small></span><Button small icon={Play} onClick={() => setTrying(!trying)}>{trying ? 'Stop' : 'Try it'}</Button></div>
       <div className="line">
-        <span><b>When this tab is in the background</b><small>{{ no: 'This browser gives notifications only at https or localhost', ask: 'Off', on: 'On', blocked: 'Blocked in the settings of the browser' }[push]}</small></span>
+        <span><b>{isIphone ? 'While the app is closed' : 'When this tab is in the background'}</b><small>{{ no: canInstall ? 'Put it on the home screen first, see below' : 'This browser gives notifications only at https or localhost', ask: 'Off', on: 'On', blocked: 'Blocked in the settings of the browser' }[push]}</small></span>
         {push === 'ask' && <Button small kind="main" onClick={() => void askPush().then(setPush)}>Allow</Button>}
       </div>
+      {canInstall && <IphoneSteps />}
       <Switch label="Small sounds" hint="For messages and news. Alarms and calls always ring" on={!quiet} onChange={(on) => setQuiet(!on)} />
       {groups.map(([id, name, hint]) => (
         <Switch key={id} label={name} hint={hint} on={!user.muted.includes(id)} onChange={(on) => mute(on ? user.muted.filter((g) => g !== id) : [...user.muted, id])} />

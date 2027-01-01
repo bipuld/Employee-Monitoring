@@ -63,10 +63,24 @@ The app contains the address of the live server, written in `.github/workflows/a
 Staff only see the sign-in page. They come in through the invitation: accept it, choose a password, install the app, sign in.
 
 - **Updates.** Each build gets a higher number. Installed apps ask the server when they are opened, and about every six hours while closed, and then say *Update available*. Android decides when exactly the closed app may ask, and always asks the person before it installs.
-- **Invitations** contain the download link, set in `APP_DOWNLOAD_URL`. The link only works for staff while the repository is public. For a private one, put the file somewhere public and change the value.
+- **Invitations** have a part for Android and one for iPhone. The Android one has the download link, set in `APP_DOWNLOAD_URL`. The link only works for staff while the repository is public. For a private one, put the file somewhere public and change the value.
 - **Signing.** Without a key of your own the app is signed with Expo's public test key, which is good for trying it, not for customers. Make a key once, keep it safe, and add the secrets `ANDROID_KEYSTORE` (the file in base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. The key and the file must have the same password. Phones then have to install the app anew one time.
 - **Notifications while the app is closed.** Alarms ring anyway, the phone keeps them itself. New tasks and messages need Firebase and an Expo project: run `npx eas-cli init` in `mobile`, add the Firebase key as Expo describes, and set `PUSH_ENABLED=1` on Render.
-- **iPhone** needs a paid Apple developer account.
+
+## iPhone
+
+**From the home screen, free.** Staff open the system in Safari, press **Share** and then **Add to Home Screen**. It opens like an app and gives notifications for alarms, messages and calls while it is closed (iOS 16.4 or newer). The website explains it on every iPhone. An alarm is a notification there, it does not go on ringing. It comes from the server, so the server has to be awake: on Render's free plan it sleeps after 15 minutes without visitors.
+
+**As an app from Apple.** This needs a membership of the Apple Developer Program, which is paid yearly.
+
+1. In the Apple developer account, under **Identifiers**, register the app name (bundle ID) `com.staffmanagement.system` with **Push Notifications** and **Time Sensitive Notifications**. If the name is taken, choose another one and set it on GitHub as the variable `IOS_BUNDLE_ID`.
+2. In App Store Connect, add a new app with this bundle ID.
+3. In App Store Connect, under **Users and Access > Integrations**, make a team key with the role **Admin**. The file can be downloaded once.
+4. On GitHub, under **Settings > Secrets and variables > Actions**, add `APPLE_TEAM_ID`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID` and `APP_STORE_KEY` (the content of the file in base64).
+5. Run **Actions > iPhone app > Run workflow**. The app appears in TestFlight, where staff are invited by email or by a public link.
+6. On Render, set `IPHONE_APP_URL` to that link. The iPhone button in the invitations then opens it.
+
+In this app the phone keeps the alarms itself, so they also come while the server sleeps. Apple allows no endless ringing: each alarm sounds three times, a minute apart.
 
 ## Assistant
 
