@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 
 import { Scene } from '../components/Hero'
-import { IphoneSteps, canInstall, isIphone } from '../components/Iphone'
+import { AppCode, IphoneSteps, canInstall, isIphone } from '../components/Iphone'
 import { Button, Field, Loading, Logo, TextField } from '../components/ui'
 import { ApiError, account, api, clearSession, problem, startSession, useSession } from '../lib/api'
 import countries from '../lib/countries.json'
@@ -50,6 +50,7 @@ export function Login() {
         {go.isError && <p className="field-error" role="alert">{wrong ? 'Wrong username, email or password.' : problem(go.error)}</p>}
         <Button kind="main" type="submit" busy={go.isPending}>Sign in</Button>
         <p className="door-links"><Link to="/forgot">Forgot password</Link><Link to="/register">Start a new company</Link></p>
+        <p className="door-links"><Link to="/get">Get the phone app</Link></p>
         <p className="field-hint">Working for a company that uses Staff Management System already? Ask the owner for an invitation.</p>
       </form>
     </Door>
@@ -200,6 +201,38 @@ export function Iphone() {
   )
 }
 
+const isAndroid = /Android/.test(navigator.userAgent)
+const AndroidSteps = ({ file }: { file: string }) => (
+  <>
+    <a className="btn btn-main" href={file}>Download the Android app</a>
+    <ol className="steps">
+      <li>Open the downloaded file and press Install.</li>
+      <li>If the phone asks, allow your browser to install apps.</li>
+      <li>Open the app and sign in with the email address of your invitation.</li>
+    </ol>
+  </>
+)
+
+/** Opened by the QR code, signed in or not: each phone sees its own app, and a computer shows the code. */
+export function GetApp() {
+  const { data, isPending } = useQuery({ queryKey: ['app'], retry: false, queryFn: () => api<{ url: string }>('/api/app/') })
+  const file = data?.url
+  return (
+    <Door title="Get the app" lead="Tasks, alarms, messages and calls on your phone.">
+      <div className="form">
+        {isIphone ? <IphoneSteps /> : isPending ? <Loading /> : isAndroid && file ? <AndroidSteps file={file} /> : (
+          <>
+            <AppCode />
+            {file && <details><summary>Android, without the code</summary><AndroidSteps file={file} /></details>}
+            <details><summary>iPhone, without the code</summary><IphoneSteps /></details>
+          </>
+        )}
+        <Link to="/" className="btn">Go on in the browser</Link>
+      </div>
+    </Door>
+  )
+}
+
 /** App download page, shown after joining and linked from the settings. */
 export function Welcome() {
   const user = useSession((s) => s.user)!
@@ -216,13 +249,8 @@ export function Welcome() {
   return (
     <Door title={`Welcome to ${user.company_name}`} lead="Your account is ready. Now get the app on your phone.">
       <div className="form">
-        <ol className="steps">
-          <li>Open your invitation email on your Android phone.</li>
-          <li>Download the app, open the file and press Install.</li>
-          <li>Sign in with {user.signs_in_with} and your password.</li>
-        </ol>
-        <a className="btn btn-main" href={data.url}>Download the Android app</a>
-        <details><summary>I have an iPhone</summary><IphoneSteps /></details>
+        {isAndroid ? <AndroidSteps file={data.url} /> : <AppCode />}
+        <p className="field-hint">Sign in there with {user.signs_in_with} and your password.</p>
         <Button onClick={() => void navigate('/', { replace: true })}>Go on in the browser</Button>
       </div>
     </Door>

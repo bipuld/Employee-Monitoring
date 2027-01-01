@@ -184,6 +184,7 @@ class Invites(APITestCase):
             for link in ("https://files.example.com/app.apk", where):
                 self.assertIn(link, mail.body)
                 self.assertIn(f'href="{link}"', mail.alternatives[0][0])
+            self.assertIn('src="https://staff.example.com/api/app/qr.png"', mail.alternatives[0][0])
 
     @override_settings(**MAIL)
     def test_by_email(self):

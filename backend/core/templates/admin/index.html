@@ -18,6 +18,15 @@
     {% for n in numbers %}<div class="sm-card"><span>{{ n.label }}</span><b{% if n.bad and n.n %} class="sm-bad"{% endif %}>{{ n.n }}</b><small>{{ n.hint }}</small></div>{% endfor %}
   </section>
 
+  <section class="sm-card sm-app">
+    <img src="{% url 'app-qr' %}" width="180" height="180" alt="QR code to get the app">
+    <div>
+      <h2>Get the app{% if app_version %} <small>{{ app_version }}</small>{% endif %}</h2>
+      <p>Point the camera of a phone at this code. Android phones download the app, and iPhones see how to put it on the home screen.</p>
+      <p><a class="sm-btn" href="{{ app_page }}" target="_blank" rel="noopener">Open the page</a>{% if app_file %} <a class="sm-btn sm-main" href="{{ app_file }}">Download for Android</a>{% endif %}</p>
+    </div>
+  </section>
+
   <div class="sm-two">
     <section class="sm-card">
       <h2>Companies</h2>

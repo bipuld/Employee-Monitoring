@@ -47,12 +47,14 @@ APPS = {
         "android": ("Android phone", "Download the app, open the file and press Install.", "Download for Android"),
         "iphone": ("iPhone", "Open the page in Safari, press Share and then Add to Home Screen. The page shows each step.", "Get it on iPhone"),
         "store": ("iPhone", "Install the app from Apple and open it.", "Download for iPhone"),
+        "scan": "Are you reading this on a computer? Point the camera of your phone at this code.",
     },
     "ne": {
         "first": "पहिले निमन्त्रणा स्वीकार गरेर पासवर्ड राख्नुहोस्। त्यसपछि फोनमा एप राखेर यही इमेलले साइन इन गर्नुहोस्।",
         "android": ("एन्ड्रोइड फोन", "एप डाउनलोड गरेर फाइल खोल्नुहोस् र Install थिच्नुहोस्।", "एन्ड्रोइडका लागि डाउनलोड"),
         "iphone": ("आइफोन", "पेज सफारीमा खोलेर Share र त्यसपछि Add to Home Screen थिच्नुहोस्। पेजमा सबै चरण छन्।", "आइफोनमा राख्नुहोस्"),
         "store": ("आइफोन", "एप्पलबाट एप राखेर खोल्नुहोस्।", "आइफोनका लागि डाउनलोड"),
+        "scan": "कम्प्युटरमा पढ्दै हुनुहुन्छ? फोनको क्यामेराले यो कोड स्क्यान गर्नुहोस्।",
     },
 }
 
@@ -122,6 +124,11 @@ def page(language, subject, head, body, foot, code="", button="", link="", who=N
                 f'<tr><td style="padding:12px 32px 0"><div style="background:#f2f3f5;border-radius:24px;padding:18px 20px;{font}"><div style="font-size:17px;font-weight:700;color:#14171a">{e(title)}</div>'
                 f'<div style="padding:4px 0 14px;font-size:14px;line-height:1.5;color:#5c646c">{e(how)}</div>'
                 f'<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#14171a" style="border-radius:22px"><a href="{e(where)}" style="display:block;padding:12px 22px;{font};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">{e(press)}</a></td></tr></table></div></td></tr>'
+            )
+        if base:
+            act += (
+                f'<tr><td style="padding:22px 32px 0;text-align:center;{font};font-size:14px;line-height:1.5;color:#5c646c">{e(APPS.get(language, APPS["en"])["scan"])}<br>'
+                f'<img src="{e(base)}/api/app/qr.png" width="180" height="180" alt="{e(base)}/get" style="display:inline-block;width:180px;height:180px;margin-top:8px;border:0"></td></tr>'
             )
     return (
         f'<!doctype html><html lang="{e(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light only"><title>{e(subject)}</title></head>'

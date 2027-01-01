@@ -20,6 +20,14 @@ export const IphoneSteps = () => (
   </ol>
 )
 
+/** Opens the page with the app for that phone. */
+export const AppCode = () => (
+  <figure className="app-code">
+    <img src="/api/app/qr.png" width={200} height={200} alt="QR code to get the app" />
+    <figcaption>Point the camera of your phone at this code. It works for Android and iPhone.</figcaption>
+  </figure>
+)
+
 function useLater(key: string) {
   const [later, set] = useState(() => localStorage.getItem(key) === 'later')
   return [later, () => { localStorage.setItem(key, 'later'); set(true) }] as const

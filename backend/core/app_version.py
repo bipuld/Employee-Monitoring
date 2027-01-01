@@ -1,9 +1,13 @@
-"""Latest Android app version, read from the version.json published next to the APK."""
+"""Latest Android app version, read from the version.json published next to the APK, and the QR code to get the app."""
+import io
 import json
 import urllib.request
 
+import segno
 from django.conf import settings
 from django.core.cache import cache
+from django.http import HttpResponse
+from django.views.decorators.http import require_safe
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import AllowAny
@@ -42,3 +46,16 @@ class AppView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         return Response({**newest(), "url": settings.APP_DOWNLOAD_URL})
+
+
+def app_page(request):
+    """Address of the page that gives each phone its own app."""
+    return f"{settings.PUBLIC_URL or request.build_absolute_uri('/').rstrip('/')}/get"
+
+
+@require_safe
+def app_qr(request):
+    """QR code of that page. A PNG, because mail programs do not show SVG."""
+    image = io.BytesIO()
+    segno.make(app_page(request), error="m", micro=False).save(image, kind="png", scale=10, border=4)
+    return HttpResponse(image.getvalue(), content_type="image/png", headers={"Cache-Control": "public, max-age=3600"})

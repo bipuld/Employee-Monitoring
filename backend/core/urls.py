@@ -5,6 +5,7 @@ from . import app_version, invites, people, talk, views, webpush
 
 urlpatterns = [
     path("app/", app_version.AppView.as_view()),
+    path("app/qr.png", app_version.app_qr, name="app-qr"),
     path("auth/register/", views.RegisterView.as_view()),
     path("auth/register/code/", invites.RegisterCodeView.as_view()),
     path("auth/code-sent/", invites.CodeSentView.as_view()),

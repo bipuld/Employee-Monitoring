@@ -3,6 +3,7 @@ import { Bell, Building2, Camera, FileText, KeyRound, ListPlus, LogOut, MessageC
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 
+import { AppCode } from '../components/Iphone'
 import { Button, Face, Field, Loading, Logo, Pick, Switch, TextField } from '../components/ui'
 import { ApiError, account, api, clearSession, post, problem, setUser, startSession, useSession } from '../lib/api'
 import { USUAL, readLogo } from '../lib/brand'
@@ -37,7 +38,7 @@ const PARTS: Part[] = [
   { id: 'alerts', icon: Bell, label: 'Notifications', hint: 'Alarms, sounds and what you are told about' },
   { id: 'look', icon: Palette, label: 'Appearance', hint: 'Light or dark' },
   { id: 'security', icon: KeyRound, label: 'Password', hint: 'Changing it signs out your other devices' },
-  { id: 'phone', icon: Smartphone, label: 'Phone app', hint: 'The app for Android' },
+  { id: 'phone', icon: Smartphone, label: 'Phone app', hint: 'For Android and iPhone' },
 ]
 
 export function Settings() {
@@ -86,7 +87,7 @@ export function Settings() {
           <footer><Button kind="main" type="submit" busy={patch.isPending}>Save</Button></footer>
         </form>
       </section>}
-      {part.id === 'phone' && <section className="box"><p>Tasks, alarms and messages on your Android phone. <Link className="link" to="/welcome">Get the app</Link></p></section>}
+      {part.id === 'phone' && <section className="box"><AppCode /><p><Link className="link" to="/get">Get it without the code</Link></p></section>}
       {part.id === 'alerts' && <Sounds user={user} mute={(muted) => patch.mutate({ muted })} />}
       {part.id === 'look' && <LookBox />}
       {part.id === 'company' && <CompanyBox />}

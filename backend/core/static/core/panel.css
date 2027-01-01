@@ -48,3 +48,7 @@ button.bg-primary-600:hover, a.bg-primary-600:hover { background: #2457d6 !impor
 .sm-off { color: var(--sm-soft); }
 .sm-checks span { display: grid; font-weight: 600; }
 .sm-checks small { font-weight: 400; }
+.sm-app { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; }
+.sm-app img { width: 180px; height: 180px; border-radius: 18px; background: #fff; }
+.sm-app div { flex: 1; min-width: 220px; display: grid; gap: 12px; }
+.sm-app h2 { margin: 0; } .sm-app h2 small { color: var(--sm-soft); font-weight: 400; }

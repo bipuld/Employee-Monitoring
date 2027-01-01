@@ -61,6 +61,8 @@ def late(request):
 
 def dashboard(request, context):
     from work.ai import ready
+
+    from .app_version import app_page, newest
     from work.models import Event, Task
 
     now, today = timezone.now(), timezone.localdate()
@@ -94,6 +96,7 @@ def dashboard(request, context):
         for c in companies(request).annotate(staff_all=Count("users", filter=Q(users__is_active=True))).order_by("name")[:12]
     ]
     context.update(
+        app_page=app_page(request), app_file=settings.APP_DOWNLOAD_URL, app_version=newest()["version"],
         firms=firms,
         numbers=[
             {"label": "Companies", "n": Company.objects.count(), "hint": f"{Company.objects.filter(created_at__gte=now - timedelta(days=30)).count()} new in 30 days"},
