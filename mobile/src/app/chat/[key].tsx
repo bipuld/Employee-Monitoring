@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, FlatList, Image, Linking, Platform, Pressa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Lift } from '@/components/Lift';
+import { Reword } from '@/components/Reword';
 import { Icon, IconButton, Loading, Trouble, Txt, Who } from '@/components/ui';
 import { me } from '@/lib/api';
 import { startCall } from '@/lib/calls';
@@ -68,6 +69,7 @@ export default function ChatScreen() {
           renderItem={({ item, index }) => <Bubble m={item} before={messages[index + 1]} team={chat?.kind === 'team'} tick={item.id <= read ? 'read' : item.id <= got ? 'got' : 'sent'} />}
         />
       )}
+      {text.trim().length > 2 && <View style={{ paddingHorizontal: 10, paddingTop: 8, backgroundColor: c.card }}><Reword text={text} change={(words) => setText(words.slice(0, 4000))} /></View>}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 10, paddingBottom: (lifted ? 0 : edge.bottom) + 10, borderTopWidth: 1, borderColor: c.line, backgroundColor: c.card }}>
         <IconButton icon="image-outline" label="Send a photo" onPress={() => void photo()} />
         <TextInput

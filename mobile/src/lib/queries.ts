@@ -44,6 +44,7 @@ export const useAlarms = () => useQuery({ queryKey: ['alarms'], queryFn: () => a
 
 /** Whether the assistant is enabled on the server. */
 export const useAi = () => !!useQuery({ queryKey: ['ai'], staleTime: 300000, queryFn: () => api<{ on: boolean }>('/api/ai/') }).data?.on;
+export const askAi = <T,>(what: 'ask' | 'mail' | 'write', body: object) => api<T>(`/api/ai/${what}/`, { method: 'POST', body, wait: 90000 });
 export async function draftTask(text: string): Promise<Partial<TaskInput>> {
   const { people, everyone, ...d } = await api<Draft>('/api/ai/task/', { method: 'POST', body: { text }, wait: 90000 });
   return { ...d, ...(everyone ? { everyone } : people.length > 1 ? { people } : people.length ? { assignee: people[0] } : {}) };

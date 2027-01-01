@@ -91,6 +91,7 @@ export default function Root() {
           <Stack.Screen name="calendar/index" options={{ title: 'Calendar' }} />
           <Stack.Screen name="calendar/form" options={{ title: 'New event', presentation: 'modal' }} />
           <Stack.Screen name="team" options={{ title: 'Team' }} />
+          <Stack.Screen name="ask" options={{ title: 'Ask' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         </Stack.Protected>
         <Stack.Protected guard={!!user?.manages}>

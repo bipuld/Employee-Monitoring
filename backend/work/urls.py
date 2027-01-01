@@ -17,5 +17,8 @@ urlpatterns = [
     path("ai/steps/", ai_views.AiStepsView.as_view()),
     path("ai/reply/", ai_views.AiReplyView.as_view()),
     path("ai/day/", ai_views.AiDayView.as_view()),
+    path("ai/ask/", ai_views.AiAskView.as_view()),
+    path("ai/mail/", ai_views.AiMailView.as_view()),
+    path("ai/write/", ai_views.AiWriteView.as_view()),
     path("", include(router.urls)),
 ]

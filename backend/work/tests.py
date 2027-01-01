@@ -1,7 +1,12 @@
+import io
+import json
 from datetime import datetime, timedelta
+from unittest.mock import patch
+from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 from django.core.cache import cache
+from django.test import SimpleTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
@@ -497,8 +502,6 @@ class Assistant(Base):
     """The API is mocked. Checks the request we send and how the response is handled."""
 
     def answered(self, shape, **values):
-        from unittest.mock import patch
-
         return patch("work.ai.ask", return_value=shape.model_construct(**values))
 
     def draft(self, user, **change):
@@ -536,8 +539,104 @@ class Assistant(Base):
         self.assertNotIn(self.call.phone, sent)
 
     def test_without_a_key_it_says_so(self):
-        from unittest.mock import patch
-
         with patch("work.ai.ready", return_value=False):
-            self.assertEqual(self.as_(self.call).get("/api/ai/").data, {"on": False})
+            self.assertEqual(self.as_(self.call).get("/api/ai/").data, {"on": False, "set_up": False})
             self.assertEqual(self.as_(self.call).post("/api/ai/steps/", {"title": "x"}, format="json").status_code, 503)
+
+    def test_a_question_is_answered_from_what_the_person_may_see(self):
+        from .ai import Answer
+
+        own, other = self.make(self.owner, title="Call the airline", assignee=self.call.pk)["id"], self.make(self.owner, title="Salary list", assignee=self.it.pk)["id"]
+        self.make(self.call, title="My secret", private=True)
+        with self.answered(Answer, text=" Call the airline. ", tasks=[own, other, own, 99999]) as asked:
+            r = self.as_(self.call).post("/api/ai/ask/", {"text": "What first?", "before": ["Hi", "Hello"]}, format="json")
+        self.assertEqual(r.data, {"text": "Call the airline.", "tasks": [{"id": own, "title": "Call the airline"}]})
+        sent = str(asked.call_args)
+        self.assertNotIn("Salary list", sent)
+        self.assertNotIn("My secret", sent)
+        self.assertNotIn(self.stranger.name, sent)
+
+    def test_an_email_in_short_and_a_better_text(self):
+        from .ai import Brief, Reply
+
+        with self.answered(Brief, about="Wants a refund", points=["PNR ABC123", " "], answer_needed=True):
+            r = self.as_(self.call).post("/api/ai/mail/", {"text": "Dear sir", "subject": "Refund"}, format="json")
+        self.assertEqual(r.data, {"about": "Wants a refund", "points": ["PNR ABC123"], "answer_needed": True})
+        with self.answered(Reply, text=" I am coming. "):
+            self.assertEqual(self.as_(self.call).post("/api/ai/write/", {"text": "i coming", "way": "correct"}, format="json").data, {"text": "I am coming."})
+        self.assertEqual(self.as_(self.call).post("/api/ai/write/", {"text": "x", "way": "rude"}, format="json").status_code, 400)
+
+    def test_the_owner_can_switch_it_off(self):
+        with self.settings(AI_KEY="k"):
+            self.assertTrue(self.as_(self.call).get("/api/ai/").data["on"])
+            self.assertEqual(self.as_(self.call).patch("/api/company/", {"assistant": False}, format="json").status_code, 403)
+            self.assertEqual(self.as_(self.owner).patch("/api/company/", {"assistant": False}, format="json").status_code, 200)
+            self.assertEqual(self.as_(self.call).get("/api/ai/").data, {"on": False, "set_up": True})
+            self.assertEqual(self.as_(self.call).post("/api/ai/ask/", {"text": "x"}, format="json").status_code, 503)
+
+
+class AssistantService(SimpleTestCase):
+    """What is sent to the AI service, and what happens when it fails."""
+
+    def setUp(self):
+        cache.clear()
+        on = self.settings(AI_KEY="secret", AI_URL="https://ai.example/v1", AI_MODELS=["openai/gpt-oss-120b", "small"])
+        on.enable()
+        self.addCleanup(on.disable)
+
+    def run_with(self, *answers, keep=0):
+        from . import ai
+
+        self.sent = []
+
+        def service(wish, timeout):
+            self.sent.append(wish)
+            answer = answers[len(self.sent) - 1]
+            if isinstance(answer, int):
+                raise HTTPError(wish.full_url, answer, "", {}, io.BytesIO(b"{}"))
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(json.dumps({"choices": [answer]}).encode())
+
+        with patch("work.ai.urllib.request.urlopen", service):
+            return ai.ask(ai.Steps, "Give steps", {"title": "टिकट"}, keep=keep).steps
+
+    @staticmethod
+    def good(*steps):
+        return {"finish_reason": "stop", "message": {"content": json.dumps({"steps": steps})}}
+
+    def test_the_request(self):
+        self.assertEqual(self.run_with(self.good("One")), ["One"])
+        body, wish = json.loads(self.sent[0].data), self.sent[0]
+        self.assertEqual((wish.full_url, wish.headers["Authorization"]), ("https://ai.example/v1/chat/completions", "Bearer secret"))
+        schema = body["response_format"]["json_schema"]
+        self.assertEqual((body["model"], schema["strict"], schema["schema"]["additionalProperties"]), ("openai/gpt-oss-120b", True, False))
+        self.assertIn("टिकट", body["messages"][1]["content"])
+
+    def test_every_answer_format_is_strict(self):
+        from . import ai
+
+        for shape in (ai.Draft, ai.Steps, ai.Reply, ai.Answer, ai.Brief, ai.Summary):
+            schema = shape.model_json_schema()
+            self.assertEqual((schema["additionalProperties"], set(schema["required"])), (False, set(schema["properties"])))
+
+    def test_the_next_model_takes_over(self):
+        cut = {"finish_reason": "length", "message": {"content": "{"}}
+        for bad in (429, 500, TimeoutError(), cut, {"finish_reason": "stop", "message": {"content": "no"}}):
+            with self.subTest(str(bad)), self.assertLogs("work.ai", "WARNING"):
+                self.assertEqual(self.run_with(bad, self.good("Two")), ["Two"])
+                self.assertEqual(json.loads(self.sent[1].data)["model"], "small")
+
+    def test_clear_words_when_nothing_works(self):
+        from .ai import Unavailable
+
+        for answers, words, asked in (((429, 429), "free limit", 2), ((401,), "key", 1), ((413, 413), "too long", 2), ((OSError(), OSError()), "reached", 2)):
+            with self.subTest(words), self.assertLogs("work.ai", "WARNING") as logs, self.assertRaisesRegex(Unavailable, words):
+                self.run_with(*answers)
+            self.assertEqual(len(self.sent), asked)
+            self.assertNotIn("secret", str(logs.output))
+
+    def test_the_same_email_is_read_once(self):
+        self.run_with(self.good("One"), keep=60)
+        self.assertEqual(self.run_with(keep=60), ["One"])
+        self.assertEqual(self.sent, [])

@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, Columns3, Inbox, LayoutDashboard, ListTodo, Mail, MessagesSquare, Plus, Sun, Users, WifiOff, X, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarDays, Columns3, Inbox, LayoutDashboard, ListTodo, Mail, MessagesSquare, Plus, Sparkles, Sun, Users, WifiOff, X, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
@@ -8,7 +8,7 @@ import { useChats } from '../lib/chat'
 import { setGo } from '../lib/link'
 import { useLive } from '../lib/live'
 import { startPush } from '../lib/push'
-import { useNotices, useSummary } from '../lib/queries'
+import { useAi, useNotices, useSummary } from '../lib/queries'
 import { dismiss, newTask, useLink, useToasts } from '../lib/store'
 import type { User } from '../lib/types'
 import { AlarmLayer } from './AlarmLayer'
@@ -36,6 +36,7 @@ export function Shell() {
   useEffect(() => void startPush(), [user.id])
   useEffect(() => void api<User>('/api/me/').then(setUser, () => undefined), [user.id])
   const summary = useSummary().data
+  const ai = useAi()
   const unread = useChats().data?.unread
   const news = useNotices().data?.unread
   const connected = useLink((s) => s.connected)
@@ -57,6 +58,7 @@ export function Shell() {
         </nav>
         <div className="top-do">
           <Button kind="main" icon={Plus} onClick={() => newTask()} aria-label="New task"><span>New task</span></Button>
+          {ai && <NavLink to="/ask" className="round" aria-label="Ask the assistant" title="Ask the assistant"><Sparkles size={19} /></NavLink>}
           <NavLink to="/notices" className="round" aria-label={news ? `Notifications, ${news} new` : 'Notifications'} title="Notifications"><Bell size={19} />{!!news && <b className="count count-bad">{news > 99 ? '99+' : news}</b>}</NavLink>
           <NavLink to="/settings" className="round" aria-label={`${user.name}, settings`} title={`${user.name}, ${user.role_name}. Settings`}><Face name={user.name} photo={user.photo} size={40} /></NavLink>
         </div>

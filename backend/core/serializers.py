@@ -176,7 +176,7 @@ class CompanySerializer(CleanPhones, serializers.ModelSerializer):
 
     class Meta:
         model = Company
-        fields = ["name", "phone", "country", "time_zone", "email_domain", "mail_provider", "about", "website", "email", "address", "city", "latitude", "longitude", "logo", "accent"]
+        fields = ["name", "phone", "country", "time_zone", "email_domain", "mail_provider", "about", "website", "email", "address", "city", "latitude", "longitude", "logo", "accent", "assistant"]
         extra_kwargs = {"time_zone": {"validators": [check_zone]}}
 
     def get_logo(self, company) -> str:

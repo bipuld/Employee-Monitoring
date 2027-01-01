@@ -78,7 +78,7 @@ function Inside({ user }: { user: User }) {
         </Card>
       </Section>
       <Section title="Look"><Pick<Look> label="Look" value={look} onChange={setLook} options={[{ value: 'auto', label: 'Like the phone' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} /></Section>
-      {owner && <Section title="Company"><Card><View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}><Logo size={54} /><View style={{ flex: 1 }}><Txt weight={600}>{user.company_name}</Txt><Txt size={14} tone="soft">Logo, colour, address and office location are set in the portal, under Settings.</Txt></View></View></Card></Section>}
+      {owner && <Section title="Company"><Card><View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}><Logo size={54} /><View style={{ flex: 1 }}><Txt weight={600}>{user.company_name}</Txt><Txt size={14} tone="soft">Logo, colour, address, weather and the AI assistant are set in the portal, under Settings.</Txt></View></View></Card></Section>}
       <Password />
       <Button kind="bad" icon="logout" title="Sign out" onPress={() => void leave()} />
       {newer && <Button icon="download" title={`Update to version ${newer.version}`} onPress={() => void getUpdate()} />}

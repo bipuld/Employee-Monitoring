@@ -37,10 +37,11 @@ class Company(models.Model):
     address = models.CharField(max_length=160, blank=True)
     logo = models.CharField(max_length=32, blank=True, editable=False, db_index=True)  # the hard-to-guess part of its address
     accent = models.CharField("brand colour", max_length=7, blank=True, validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "A colour such as #DB2038.")])
-    # Office location, used for weather and sunrise. Staff locations are never stored.
+    # City of the office, used for weather and sunrise. Staff locations are never stored.
     city = models.CharField(max_length=60, blank=True)
     latitude = models.FloatField(null=True, blank=True, validators=[MinValueValidator(-90), MaxValueValidator(90)])
     longitude = models.FloatField(null=True, blank=True, validators=[MinValueValidator(-180), MaxValueValidator(180)])
+    assistant = models.BooleanField("AI assistant", default=True, help_text="Lets the staff use the assistant, when the server has a key for it.")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -8,7 +8,7 @@ import { MailBody } from '@/components/MailBody';
 import { Button, Chip, Empty, Face, IconButton, Loading, Txt } from '@/components/ui';
 import { api, problem } from '@/lib/api';
 import { API_URL } from '@/lib/config';
-import { MAIL_WAIT, cache, draftTask, mailPath, patchMail, useAi, useMail, type Folder } from '@/lib/queries';
+import { MAIL_WAIT, askAi, cache, draftTask, mailPath, patchMail, useAi, useMail, type Folder } from '@/lib/queries';
 import { handed, toast } from '@/lib/store';
 import { useColors } from '@/lib/theme';
 import type { MailFull } from '@/lib/types';
@@ -25,6 +25,7 @@ export default function Read() {
   const [pictures, setPictures] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data: m, error, refetch } = useMail(folder, uid, pictures);
+  const brief = useMutation({ mutationFn: () => askAi<{ about: string; points: string[]; answer_needed: boolean }>('mail', { text: m!.text.slice(0, 20000), subject: m!.subject.slice(0, 500), sender: m!.from.name || m!.from.address }), onError: fail });
   const star = useMutation({ mutationFn: (on: boolean) => api(mailPath(folder, uid), { method: 'PATCH', body: { star: on }, wait: MAIL_WAIT }), onSuccess: (_, on) => { patchMail(uid, { star: on }); cache.setQueriesData<MailFull>({ queryKey: ['mail', folder, uid] }, (x) => x && { ...x, star: on }); }, onError: fail });
   const drop = useMutation({ mutationFn: () => api(mailPath(folder, uid), { method: 'DELETE', wait: MAIL_WAIT }), onSuccess: () => { patchMail(uid, null); router.back(); toast({ title: 'Moved to the bin', tone: 'good' }); }, onError: fail });
   if (!m) return error ? <View><Empty icon="email-off-outline" title={problem(error)} /><Button title="Try again" style={{ alignSelf: 'center' }} onPress={() => void refetch()} /></View> : <Loading />;
@@ -58,6 +59,14 @@ export default function Read() {
           <Face name={m.from.name || m.from.address} size={42} />
           <View style={{ flex: 1 }}><Txt weight={600}>{m.from.name || m.from.address}</Txt><Txt size={13.5} tone="soft" selectable>{`${m.from.address}${m.date ? `, ${new Date(m.date).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`}</Txt></View>
         </View>
+        {ai && m.text.length > 200 && !brief.data && <Button small icon="creation" title="In short" busy={brief.isPending} style={{ alignSelf: 'flex-start' }} onPress={() => brief.mutate()} />}
+        {brief.data && (
+          <View style={{ backgroundColor: c.sunSoft, borderRadius: 16, padding: 14, gap: 5 }}>
+            <Txt weight={600}>{brief.data.about}</Txt>
+            {brief.data.points.map((x) => <Txt key={x} size={14.5}>{`• ${x}`}</Txt>)}
+            {brief.data.answer_needed && <Txt size={13.5} tone="soft">The sender waits for an answer.</Txt>}
+          </View>
+        )}
         {(m.files.length > 0 || (m.remote && !pictures)) && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {m.files.map((f) => <Chip key={f.n} label={f.name} onPress={() => void Linking.openURL(API_URL + f.url)} />)}

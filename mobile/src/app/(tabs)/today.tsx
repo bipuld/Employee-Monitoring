@@ -1,13 +1,14 @@
+import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { TaskList, TaskRow, finished, hourOf } from '@/components/Task';
 import { DayCard } from '@/components/DayCard';
 import { Top } from '@/components/Top';
-import { Body, Empty, Icon, Loading, Section, Trouble, Txt, Wrong } from '@/components/ui';
+import { Body, Button, Empty, Icon, Loading, Section, Trouble, Txt, Wrong } from '@/components/ui';
 import { askToRing, mayRing } from '@/lib/alarms';
 import { me } from '@/lib/api';
-import { again, useAddTask, useAlarms, useSummary, useTasks } from '@/lib/queries';
+import { again, useAddTask, useAi, useAlarms, useSummary, useTasks } from '@/lib/queries';
 import { useColors } from '@/lib/theme';
 import { anyTime, clock, daysFromToday, dueText, readWhen } from '@/lib/time';
 import type { Task } from '@/lib/types';
@@ -16,6 +17,7 @@ export default function Today() {
   const { data, error, refetch } = useTasks({ view: 'today', scope: 'mine' });
   const anytime = useTasks({ view: 'anytime', scope: 'mine' }).data ?? [];
   const week = useSummary().data?.week;
+  const ai = useAi();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);
@@ -37,6 +39,7 @@ export default function Today() {
         <Ahead now={now} done={done.length} all={open.length + done.length} />
         <MayRing />
         <QuickAdd />
+        {ai && <Button icon="creation" title="Ask the assistant" onPress={() => router.push('/ask')} />}
         {error && !data ? <Trouble retry={() => void refetch()} /> : !data ? <Loading /> : (
           <>
             {before.length > 0 && <Section title="From earlier days" tone="bad"><TaskList tasks={before} /></Section>}

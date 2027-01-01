@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
+import { Reword } from '@/components/Reword';
 import { Body, Button, Card, Field, Loading, Txt, Wrong } from '@/components/ui';
 import { ApiError, api, problem } from '@/lib/api';
 import { MAIL_WAIT, again, useAi, useMail, useMailState, type Folder } from '@/lib/queries';
@@ -52,6 +53,7 @@ function Write({ about, folder, all, mine }: { about?: MailFull; folder: Folder;
         </Card>
       )}
       <Field label="Message" value={text} onChangeText={setText} multiline maxLength={9000} style={{ minHeight: 180 }} />
+      <Reword text={text} change={setText} />
       {!!quote && <Txt size={13.5} tone="soft">The email you answer is added below your message.</Txt>}
       {send.isError && <Wrong>{badAddress ? 'One of the addresses is not right.' : problem(send.error)}</Wrong>}
       <Button kind="main" icon="send" title="Send email" busy={send.isPending} disabled={!to.trim() || !text.trim()} onPress={() => send.mutate()} />

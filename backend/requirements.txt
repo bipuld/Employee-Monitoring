@@ -14,7 +14,7 @@ django-unfold==0.113.0
 cryptography==51.0.1
 phonenumbers==9.0.46
 tzdata==2026.6
-anthropic==2.25.0
+pydantic==2.14.4
 nh3==0.3.8
 dnspython==2.9.2
 astronomy-engine==2.1.19

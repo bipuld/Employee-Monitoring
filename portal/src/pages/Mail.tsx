@@ -3,9 +3,10 @@ import { ArrowLeft, ImageOff, Inbox, ListPlus, Mail as MailIcon, MailOpen, Paper
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { Reword } from '../components/Reword'
 import { Button, Empty, Face, IconButton, Loading, Pick, Sheet, TextField, Trouble } from '../components/ui'
 import { ApiError, api, problem } from '../lib/api'
-import { again, cache, draftTask, useAi } from '../lib/queries'
+import { again, cache, askAi, draftTask, useAi } from '../lib/queries'
 import { newTask, toast } from '../lib/store'
 import { ago } from '../lib/time'
 import type { MailFull, MailHead, MailPage, MailState } from '../lib/types'
@@ -165,6 +166,7 @@ function Reader({ folder, uid, close, write, mine }: { folder: Folder; uid: numb
     queryFn: async () => { const full = await api<MailFull>(`${path}${pictures ? '?pictures=1' : ''}`, { wait: WAIT }); change(uid, { seen: true }); return full },
   })
   const fail = (e: unknown) => toast({ title: problem(e), tone: 'bad' })
+  const brief = useMutation({ mutationFn: () => askAi<{ about: string; points: string[]; answer_needed: boolean }>('mail', { text: m!.text.slice(0, 20000), subject: m!.subject.slice(0, 500), sender: m!.from.name || m!.from.address }), onError: fail })
   const star = useMutation({ mutationFn: (on: boolean) => api(path, { method: 'PATCH', body: { star: on }, wait: WAIT }), onSuccess: (_, on) => { change(uid, { star: on }); cache.setQueriesData<MailFull>({ queryKey: ['mail', folder, uid] }, (x) => x && { ...x, star: on }) }, onError: fail })
   const drop = useMutation({ mutationFn: () => api(path, { method: 'DELETE', wait: WAIT }), onSuccess: () => { change(uid, null); close(); toast({ title: 'Moved to the bin', tone: 'good' }) }, onError: fail })
   if (!m) return <div className="room">{error ? <div className="empty"><h3>{problem(error)}</h3><Button onClick={() => void refetch()}>Try again</Button><Button kind="quiet" onClick={close}>Back</Button></div> : <Loading />}</div>
@@ -198,8 +200,10 @@ function Reader({ folder, uid, close, write, mine }: { folder: Folder; uid: numb
         <Button small kind="main" icon={Reply} onClick={() => answer('')}>Reply</Button>
         {others.length > 0 && <Button small icon={ReplyAll} onClick={() => answer(others.join(', '))}>Reply to all</Button>}
         <Button small icon={ListPlus} busy={busy} onClick={() => void task()}>Make a task</Button>
+        {ai && m.text.length > 200 && !brief.data && <Button small icon={Sparkles} busy={brief.isPending} onClick={() => brief.mutate()}>In short</Button>}
         {m.remote && !pictures && <Button small kind="quiet" icon={ImageOff} title="Pictures tell the sender that you opened the email" onClick={() => setPictures(true)}>Show pictures</Button>}
       </div>
+      {brief.data && <div className="mail-brief" role="status"><Sparkles size={17} /><div><b>{brief.data.about}</b>{brief.data.points.length > 0 && <ul>{brief.data.points.map((p) => <li key={p}>{p}</li>)}</ul>}{brief.data.answer_needed && <small>The sender waits for an answer.</small>}</div></div>}
       {m.files.length > 0 && <div className="mail-files">{m.files.map((f) => <a key={f.n} href={f.url} className="chip" download><Paperclip size={14} /> {f.name} <small>{f.size > 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.ceil(f.size / 1000)} KB`}</small></a>)}</div>}
       {/* No scripts, no forms, no access to this page: the email is shown in a closed box. */}
       {m.html ? <iframe title={m.subject || 'Email'} className="mail-body" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={m.html} /> : <pre className="mail-text">{m.text || 'This email has no text.'}</pre>}
@@ -238,7 +242,7 @@ function Write({ start, close }: { start: Writing; close: () => void }) {
           </div>
         )}
         <div className="field">
-          <label htmlFor="mail-text">Message</label>
+          <div className="field-top"><label htmlFor="mail-text">Message</label><Reword text={text} change={setText} /></div>
           <textarea id="mail-text" className="input" rows={10} required maxLength={9000} value={text} onChange={(e) => setText(e.target.value)} />
           {start.quote && <p className="field-hint">The email you answer is added below your message.</p>}
         </div>

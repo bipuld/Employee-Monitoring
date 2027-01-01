@@ -38,7 +38,9 @@ export const useMonth = (system: string, year: number, month: number) =>
 export const useWeather = () => useQuery({ queryKey: ['weather'], staleTime: 600000, refetchInterval: 900000, queryFn: () => api<Weather>('/api/weather/') })
 
 /** Whether the assistant is enabled on the server. */
-export const useAi = () => !!useQuery({ queryKey: ['ai'], staleTime: 300000, queryFn: () => api<{ on: boolean }>('/api/ai/') }).data?.on
+export const useAiState = () => useQuery({ queryKey: ['ai'], staleTime: 300000, queryFn: () => api<{ on: boolean; set_up: boolean }>('/api/ai/') }).data
+export const useAi = () => !!useAiState()?.on
+export const askAi = <T,>(what: 'ask' | 'mail' | 'write', body: object) => api<T>(`/api/ai/${what}/`, { method: 'POST', body, wait: 90000 })
 export async function draftTask(text: string): Promise<Partial<TaskInput>> {
   const { people, everyone, ...d } = await api<Draft>('/api/ai/task/', { method: 'POST', body: { text }, wait: 90000 })
   return { ...d, ...(everyone ? { everyone } : people.length > 1 ? { people } : people.length ? { assignee: people[0] } : {}) }

@@ -184,7 +184,7 @@ export interface Weather {
   hours?: { at: string; temperature: number; symbol: string }[]
   days?: { date: string; high: number; low: number; symbol: string; words: string }[]
 }
-export interface Company { name: string; phone: string; country: string; time_zone: string; email_domain: string; mail_provider: string; about: string; website: string; email: string; address: string; city: string; latitude: number | null; longitude: number | null; logo: string; accent: string }
+export interface Company { name: string; phone: string; country: string; time_zone: string; email_domain: string; mail_provider: string; about: string; website: string; email: string; address: string; city: string; latitude: number | null; longitude: number | null; logo: string; accent: string; assistant: boolean }
 
 export interface Reaction { user: number; sign: string }
 export interface ChatMessage {

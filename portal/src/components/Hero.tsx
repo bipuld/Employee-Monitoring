@@ -95,7 +95,7 @@ export function Hero({ small }: { small?: boolean }) {
       <div className="hero-in">
         <div className="hero-top">
           {w?.place ? <span className="hero-pin"><MapPin size={16} />{w.place}</span>
-            : w && user.role === 'owner' ? <Link to="/settings#place" className="hero-pin"><MapPin size={16} />Set the office location for the weather</Link> : <span />}
+            : w && user.role === 'owner' ? <Link to="/settings#company" className="hero-pin"><MapPin size={16} />Choose the city for the weather</Link> : <span />}
         </div>
         <div className="hero-mid">
           <div>

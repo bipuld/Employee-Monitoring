@@ -217,7 +217,7 @@ REST_FRAMEWORK = {
         "register": os.environ.get("REGISTER_RATE", "10/hour"),
         "code": os.environ.get("CODE_RATE", "30/hour"),
         "mail": os.environ.get("MAIL_RATE", "100/hour"),  # emails that one person sends
-        "ai": os.environ.get("AI_RATE", "60/hour"),  # each person; every answer costs money
+        "ai": os.environ.get("AI_RATE", "40/hour"),  # each person; all companies share the limit of one key
         "public": "60/min",
         "media": "600/hour",
             },
@@ -288,9 +288,10 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").replace(" ", "")
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
 DEFAULT_FROM_EMAIL = f"Staff Management System <{os.environ.get('EMAIL_FROM', '').strip() or EMAIL_HOST_USER or 'sms@localhost'}>"
 # SMS outside Nepal, via Twilio.
-# Assistant (work/ai.py). The client library reads the API key from the environment.
-AI_MODEL = os.environ.get("AI_MODEL", "").strip() or "claude-opus-5-6"
-AI_ENABLED = env_bool("AI_ENABLED")
+# Assistant (work/ai.py). Groq's free plan is the standard; AI_URL takes any service with the same kind of address.
+AI_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+AI_URL = (os.environ.get("AI_URL", "").strip() or "https://api.groq.com/openai/v1").rstrip("/")
+AI_MODELS = [m.strip() for m in (os.environ.get("AI_MODELS", "").strip() or "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",") if m.strip()]
 # Encrypts stored mailbox passwords. Derived from SECRET_KEY if empty. Changing it invalidates saved mailboxes.
 MAILBOX_KEY = os.environ.get("MAILBOX_KEY", "")
 # Staff open their Google mailbox by signing in, see inbox/google.py and docs/DEPLOY.md. Without these they need an app password.

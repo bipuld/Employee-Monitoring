@@ -23,6 +23,8 @@ services:
         sync: false
       - key: EMAIL_FROM # the sender confirmed at Brevo
         sync: false
+      - key: GROQ_API_KEY # optional: the assistant, free at console.groq.com
+        sync: false
       - key: GOOGLE_CLIENT_ID # optional: staff open their Google mailbox without an app password
         sync: false
       - key: GOOGLE_CLIENT_SECRET

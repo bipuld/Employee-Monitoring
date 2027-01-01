@@ -13,6 +13,7 @@ import { useSession } from './lib/api'
 import { useBrand } from './lib/brand'
 import { cache } from './lib/queries'
 import { Forgot, Join, Login, Register, Welcome } from './pages/Enter'
+import { Ask } from './pages/Ask'
 import { Calendar } from './pages/Calendar'
 import { Desks } from './pages/Desks'
 import { Mail } from './pages/Mail'
@@ -58,6 +59,7 @@ function App() {
         <Route path="/mail" element={<Mail />} />
         <Route path="/team" element={<Team />} />
         <Route path="/notices" element={<Notices />} />
+        <Route path="/ask" element={<Ask />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

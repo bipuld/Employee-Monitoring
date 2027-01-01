@@ -17,7 +17,7 @@ The free plan gives 100 CU-hours a month, about 400 hours at the smallest size. 
 4. Apply. The portal opens at the address that Render shows.
 5. Keep a copy of the `SECRET_KEY` that Render made. The passwords of connected mailboxes are encrypted with it.
 
-More values can be added under **Environment**: `ANTHROPIC_API_KEY` for the assistant, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` for a domain of your own. All are explained in `backend/.env.example`.
+More values can be added under **Environment**: `GROQ_API_KEY` for the assistant, `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS` for a domain of your own. All are explained in `backend/.env.example`.
 
 ### Redis and Celery
 
@@ -67,6 +67,18 @@ Staff only see the sign-in page. They come in through the invitation: accept it,
 - **Signing.** Without a key of your own the app is signed with Expo's public test key, which is good for trying it, not for customers. Make a key once, keep it safe, and add the secrets `ANDROID_KEYSTORE` (the file in base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. The key and the file must have the same password. Phones then have to install the app anew one time.
 - **Notifications while the app is closed.** Alarms ring anyway, the phone keeps them itself. New tasks and messages need Firebase and an Expo project: run `npx eas-cli init` in `mobile`, add the Firebase key as Expo describes, and set `PUSH_ENABLED=1` on Render.
 - **iPhone** needs a paid Apple developer account.
+
+## Assistant
+
+The assistant runs on `gpt-oss-120b`, an open model, through Groq's free plan.
+
+1. Make a key at [console.groq.com/keys](https://console.groq.com/keys). No card is needed.
+2. On Render, open the service, then **Environment**, and add `GROQ_API_KEY`. Render restarts the server.
+3. In Groq's **Data Controls**, switch on **Zero Data Retention**, so that no texts are kept there.
+
+The limits of the free plan are shown at [console.groq.com/settings/limits](https://console.groq.com/settings/limits). They count for the key, so all companies on the server share them. When the large model has reached its limit, `gpt-oss-20b` takes over, and after that people are asked to try again later. For many companies, use a paid plan there. `AI_URL` and `AI_MODELS` switch to another service.
+
+Each owner can switch the assistant off for their company, under **Settings > AI assistant**.
 
 ## Mailboxes
 

@@ -75,7 +75,7 @@ Staff cannot register themselves. The owner invites them by email, and the invit
 
 ## What it does
 
-- **Companies.** Each has its own staff, tasks, logo, colour, office location and email domain. Nobody sees another company.
+- **Companies.** Each has its own staff, tasks, logo, colour, city for the weather and email domain. Nobody sees another company.
 - **Tasks** for one person, a few people, a department or all staff. In a group everyone has a part of their own, so it is clear who has finished, who is blocked and who has not opened it.
 - **Alarms** that ring in the portal and in the app until they are answered, with snooze.
 - **Departments:** every company starts with IT manager, ticket reservation, call, messenger, video and staff. The owner adds, renames and removes them. Whoever is free takes the work. Only the IT managers have more rights than other staff.
@@ -83,7 +83,7 @@ Staff cannot register themselves. The owner invites them by email, and the invit
 - **Overview** for the owner: time, date in both calendars, weather at the office, open and late work, and progress.
 - **Messages** with photos, files, voice and video calls.
 - **Company mail:** staff open their own mailbox in the app with its address and password, be it webmail, Gmail, Zoho or another one. The mail server is found by itself. With Google they can also sign in without a password. Nobody else can, the owner included.
-- **Assistant** (optional): makes tasks out of a sentence and sums up the day. See `.env.example`.
+- **Assistant** (optional): answers questions about the work, makes tasks out of a sentence or an email, sums up the day and long emails, drafts replies, and corrects or translates a text. It runs on open models with a free key from Groq. See [docs/DEPLOY.md](docs/DEPLOY.md#assistant).
 
 There is no tracking of where staff are.
 

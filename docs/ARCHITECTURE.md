@@ -31,7 +31,7 @@ flowchart LR
 - **Redis** (`REDIS_URL`) holds the queue, the cache and the live updates. Without it all three live in memory. If it goes down, the cache falls back to memory and jobs run in a thread.
 - **Cached figures** are kept for 20 seconds for each person. `core.cache.changed()` drops them when a task or a person of the company changes.
 - **A group task** is one task with a part for each person. The group is finished when every part is finished. People who join a company later also get the open tasks for all staff.
-- **The assistant** sees no private tasks, messages or email. It only suggests; a person saves.
+- **The assistant** sees no private tasks. It gets an email or a message only when somebody presses its button there, and questions are answered from the tasks that person may see. It only suggests; a person saves. Each company can switch it off.
 
 ## Dates
 
