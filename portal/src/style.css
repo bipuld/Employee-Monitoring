@@ -234,16 +234,13 @@ input[type='checkbox'] { accent-color: var(--sun); width: 17px; height: 17px; }
 /* The first page: the sky over the office */
 .dash-top { display: grid; grid-template-columns: minmax(0, 1fr) 344px; gap: 18px; }
 .hero { position: relative; border-radius: 32px; overflow: hidden; color: #fff; min-height: 420px; display: flex; isolation: isolate; box-shadow: var(--shadow); }
-.scene { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+.scene { position: absolute; inset: 0; z-index: -2; background: #1a2650; }
+.scene img, .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene img { object-fit: cover; object-position: 50% 62%; animation: scene-in 0.5s ease-out; }
+.scene-day img:not(.scene-grey) { filter: brightness(1.35); }
+.scene-dusk .scene-grey { filter: brightness(0.75); } .scene-night .scene-grey { filter: brightness(0.45) saturate(0.7); }
+@keyframes scene-in { from { opacity: 0; } }
 .hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(8 14 30 / 58%), rgb(8 14 30 / 22%) 60%, rgb(8 14 30 / 34%)), linear-gradient(0deg, rgb(8 14 30 / 52%), transparent 50%); }
-.scene { --a: #0a1230; --b: #2a3f78; --c: #6a78a8; --r1: #6e82b4; --r2: #2a3b68; --r3: #121c36; --orb: #f3f0e2; }
-.scene-day { --a: #1d5fae; --b: #5a9ad4; --c: #b9d8ec; --r1: #7f9fc6; --r2: #3f6a86; --r3: #1f4a42; --orb: #ffe9a8; }
-.scene-dusk { --a: #27306b; --b: #b0607f; --c: #f3a873; --r1: #8d7ba6; --r2: #4a3f6c; --r3: #221f3d; --orb: #ffd9a0; }
-.scene-grey { --a: #323d50; --b: #5e6d84; --c: #93a1b3; --r1: #7b8aa0; --r2: #46556c; --r3: #222d3e; }
-.sky-a { stop-color: var(--a); } .sky-b { stop-color: var(--b); } .sky-c { stop-color: var(--c); }
-.ridge-a { fill: var(--r1); } .ridge-b { fill: var(--r2); } .ridge-c { fill: var(--r3); } .ridge-snow { fill: #fff; opacity: 0.86; } .orb { fill: var(--orb); } .orb-bite { fill: var(--a); }
-.clouds { fill: #fff; opacity: 0.42; animation: drift 60s ease-in-out infinite alternate; }
-@keyframes drift { from { transform: translateX(-40px); } to { transform: translateX(60px); } }
 .fall { stroke: #d9e8ff; stroke-width: 1.6; opacity: 0.55; animation: fall 0.9s linear infinite; }
 .fall-snow { stroke-width: 5; stroke-linecap: round; animation-duration: 7s; }
 @keyframes fall { from { transform: translateY(-60px); } to { transform: translateY(30px); } }

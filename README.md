@@ -102,3 +102,4 @@ Settings are in `backend/.env`, explained in `backend/.env.example`. More in [do
 
 - Holidays of 2083: Nepal Gazette, part 5, volume 75, number 67. Later years are calculated and marked as expected; the owner can move a festival.
 - Weather: [MET Norway](https://www.met.no/en), CC BY 4.0. The name has to stay visible.
+- Photos behind the weather card: from Wikimedia Commons and free for any use: "Machapuchare from Pokhara" (public domain), and "Early morning light at the top of Poon Hill1", "Kanchenjunga South Peak" and "Cloud touching the tip of the mountain" (CC0).

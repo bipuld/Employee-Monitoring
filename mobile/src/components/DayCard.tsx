@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import { me } from '@/lib/api';
 import { MONTHS_NE, bsText, digits, toBs } from '@/lib/bs';
@@ -18,7 +18,7 @@ export function skyIcon(symbol = ''): IconName {
   return night ? 'weather-night' : 'weather-sunny';
 }
 const minutes = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
-const Peak = ({ left, size, color }: { left: `${number}%`; size: number; color: string }) => <View style={{ position: 'absolute', bottom: 0, left, width: 0, height: 0, borderLeftWidth: size, borderRightWidth: size, borderBottomWidth: size * 0.62, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: color }} />;
+const SKY = { day: require('../../assets/sky/day.jpg'), dusk: require('../../assets/sky/dusk.jpg'), night: require('../../assets/sky/night.jpg'), cloud: require('../../assets/sky/cloud.jpg') } as const;
 
 /** Time, date in both calendars and office weather. Opens the calendar. */
 export function DayCard({ now }: { now: Date }) {
@@ -36,13 +36,16 @@ export function DayCard({ now }: { now: Date }) {
   const day = timeZone ? show({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA') : isoDay(now);
   const b = me()?.country === 'NP' ? toBs(day) : null;
   const m = minutes(time), up = minutes(w?.sunrise ?? '06:15'), down = minutes(w?.sunset ?? '17:45');
-  const [sky, far, near] = Math.min(Math.abs(m - up), Math.abs(m - down)) < 50 ? ['#7A4A78', '#5B4075', '#2C2750'] : m > up && m < down ? ['#2466AE', '#3F6F9E', '#1E4A5E'] : ['#1A2650', '#2F3F70', '#16203F'];
+  const phase = Math.min(Math.abs(m - up), Math.abs(m - down)) < 50 ? 'dusk' : m > up && m < down ? 'day' : 'night';
+  const grey = /cloudy|rain|snow|sleet|fog|thunder/.test(w?.symbol ?? '') && !w?.symbol?.startsWith('partly');
+  const shade = grey && phase === 'night' ? 0.66 : phase === 'day' && !grey ? 0.26 : 0.42; // the white text stays readable on every photo
   const fresh = soon?.today.ad === day ? soon.today : null;
   const ne = me()?.language === 'ne';
   const events = [...(fresh?.events ?? []).map((e) => ({ e, when: 'Today' })), ...(soon?.next ?? []).slice(0, 2).map((e) => ({ e, when: b ? `${MONTHS_NE[e.bs.month - 1]} ${e.bs.day_ne}` : new Date(`${e.date}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }))].slice(0, 3);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${time}, ${b ? bsText(day) : day}. Open the calendar`} onPress={() => router.push('/calendar')} style={({ pressed }) => ({ backgroundColor: sky, borderRadius: 28, overflow: 'hidden', opacity: pressed ? 0.9 : 1 })}>
-      <Peak left="28%" size={135} color={far} /><Peak left="-14%" size={118} color={near} /><Peak left="58%" size={122} color={near} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`${time}, ${b ? bsText(day) : day}. Open the calendar`} onPress={() => router.push('/calendar')} style={({ pressed }) => ({ backgroundColor: '#1A2650', borderRadius: 28, overflow: 'hidden', opacity: pressed ? 0.9 : 1 })}>
+      <Image source={SKY[grey ? 'cloud' : phase]} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(8,14,30,${shade})` }]} />
       <View style={{ padding: 20, gap: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
           <Logo size={32} />

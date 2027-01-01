@@ -2,6 +2,10 @@ import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, Cl
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import cloud from '../assets/sky/cloud.jpg'
+import dayPhoto from '../assets/sky/day.jpg'
+import dusk from '../assets/sky/dusk.jpg'
+import night from '../assets/sky/night.jpg'
 import { me } from '../lib/api'
 import { MONTHS, MONTHS_NE, digits, toBs } from '../lib/bs'
 import { useSoon, useWeather } from '../lib/queries'
@@ -31,51 +35,22 @@ export function useOfficeClock() {
   return { time: show({ hour: '2-digit', minute: '2-digit' }), second: show({ second: '2-digit' }).padStart(2, '0'), day: show({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA'), long: show({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), weekday: show({ weekday: 'long' }) }
 }
 
-const RIDGES = [
-  'M0 300L70 232L112 262L182 176L232 226L286 158L330 206L400 112L452 176L498 142L560 214L630 150L690 204L752 120L812 186L870 146L936 220L1000 168L1058 222L1120 178L1200 246V430H0z',
-  'M0 338C90 300 150 322 236 288C330 252 392 318 486 292C590 262 660 316 760 286C860 256 930 312 1030 288C1100 272 1150 296 1200 284V430H0z',
-  'M0 384C120 350 210 372 330 352C470 328 560 376 700 356C840 336 930 372 1060 354C1120 346 1165 356 1200 350V430H0z',
-]
-const SNOW = 'M182 176L160 203L174 199L184 210L196 196L210 204zM286 158L262 190L278 185L290 198L302 183L314 188zM400 112L366 157L384 151L398 168L412 150L434 153zM630 150L604 180L622 175L632 187L644 173L656 176zM752 120L720 163L738 157L752 173L766 155L784 158zM1000 168L978 190L992 187L1002 197L1012 186L1024 188z'
-const STARS = Array.from({ length: 46 }, (_, i) => [(i * 263) % 1200, (i * 97) % 215, 0.7 + ((i * 7) % 5) * 0.28])
-
-/** SVG scene that follows the time of day and the weather. */
+/** Photo that follows the time of day and the weather, with rain or snow in front. */
 export function Scene({ now, sunrise = '06:15', sunset = '17:45', symbol = '' }: { now: number; sunrise?: string; sunset?: string; symbol?: string }) {
   const up = minutes(sunrise), down = minutes(sunset)
   const near = Math.min(Math.abs(now - up), Math.abs(now - down)) < 50
-  const day = now > up && now < down
-  const phase = near ? 'dusk' : day ? 'day' : 'night'
+  const phase = near ? 'dusk' : now > up && now < down ? 'day' : 'night'
   const grey = /cloudy|rain|snow|sleet|fog|thunder/.test(symbol) && !symbol.startsWith('partly')
-  const part = day ? (now - up) / (down - up) : ((now - down + 1440) % 1440) / ((up - down + 1440) % 1440)
-  const x = 480 + part * 640, y = 235 - Math.sin(part * Math.PI) * 170
   const wet = /rain|sleet|thunder/.test(symbol), white = /snow/.test(symbol)
   return (
-    <svg className={`scene scene-${phase} ${grey ? 'scene-grey' : ''}`} viewBox="0 0 1200 420" preserveAspectRatio="xMaxYMax slice" aria-hidden>
-      <defs>
-        <linearGradient id="sky" x2="0" y2="1"><stop offset="0" className="sky-a" /><stop offset="0.75" className="sky-b" /><stop offset="1" className="sky-c" /></linearGradient>
-        <radialGradient id="halo"><stop offset="0" stopColor="#fff" stopOpacity="0.55" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
-        <linearGradient id="haze" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#fff" stopOpacity="0.2" /></linearGradient>
-      </defs>
-      <rect width="1200" height="430" fill="url(#sky)" />
-      {phase === 'night' && !grey && STARS.map(([sx, sy, r], i) => <circle key={i} cx={sx} cy={sy} r={r} fill="#fff" opacity={0.35 + (i % 4) * 0.17} />)}
-      {!grey && (
-        <g>
-          <circle cx={x} cy={y} r="105" fill="url(#halo)" />
-          <circle cx={x} cy={y} r={day ? 30 : 23} className="orb" />
-          {!day && <circle cx={x - 9} cy={y - 6} r="20" className="orb-bite" />}
-        </g>
+    <div className={`scene scene-${phase}`} aria-hidden>
+      <img key={grey ? 'cloud' : phase} className={grey ? 'scene-grey' : undefined} src={grey ? cloud : { day: dayPhoto, dusk, night }[phase]} alt="" />
+      {(wet || white) && (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice">
+          <g className={white ? 'fall fall-snow' : 'fall'}>{Array.from({ length: 60 }, (_, i) => <line key={i} x1={(i * 173) % 1210} y1={(i * 89) % 400} x2={((i * 173) % 1210) - (white ? 1 : 5)} y2={((i * 89) % 400) + (white ? 2 : 19)} />)}</g>
+        </svg>
       )}
-      <path d={RIDGES[0]} className="ridge-a" /><path d={SNOW} className="ridge-snow" />
-      <rect y="200" width="1200" height="190" fill="url(#haze)" />
-      {(grey || symbol.startsWith('partly')) && (
-        <g className="clouds">
-          <path d="M610 118c4-24 40-31 55-13 20-22 62-13 66 15 28-2 38 34 8 39H606c-31-3-27-40 4-41z" /><path d="M905 82c3-18 30-23 41-10 15-16 47-10 50 11 21-1 28 26 6 30H902c-23-2-20-30 3-31z" />
-          {grey && <path d="M300 78c4-22 37-28 50-12 19-20 57-12 61 14 26-2 35 31 7 36H296c-28-3-24-37 4-38z" />}
-        </g>
-      )}
-      <path d={RIDGES[1]} className="ridge-b" /><path d={RIDGES[2]} className="ridge-c" />
-      {(wet || white) && <g className={white ? 'fall fall-snow' : 'fall'}>{Array.from({ length: 60 }, (_, i) => <line key={i} x1={(i * 173) % 1210} y1={(i * 89) % 400} x2={((i * 173) % 1210) - (white ? 1 : 5)} y2={((i * 89) % 400) + (white ? 2 : 19)} />)}</g>}
-    </svg>
+    </div>
   )
 }
 
